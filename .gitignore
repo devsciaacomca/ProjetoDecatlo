@@ -49,3 +49,7 @@ postgres-17.tar
 # Vídeos enviados localmente para os campeonatos (não versionar mídia)
 /public/media/
 !.env.example
+
+
+projetodecatlo.zip
+*.zip

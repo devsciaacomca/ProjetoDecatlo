@@ -46,24 +46,36 @@ export default function GerenciamentoPerguntasPage() {
     setPerguntaEditando(null)
   }
 
+  const [importando, setImportando] = useState(false);
+
   const handFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
 
     const formData = new FormData();
-    formData.append('arquivo_pdf', file);
+    formData.append("arquivo_csv", file);
 
     try {
-      const response = await fetch('/api/importar-pdf', {
-        method: 'POST',
+      setImportando(true);
+      const response = await fetch("/api/perguntas/importar-csv", {
+        method: "POST",
         body: formData,
       });
-      
-      if (response.ok){
-        alert('PDF importado com sucesso!');
+      const resultado = await response.json();
+      if (!response.ok || !resultado.success) {
+        throw new Error(resultado.error || "Não foi possível importar a planilha.");
       }
+
+      const detalhes = resultado.data?.erros?.length
+        ? `\n\nLinhas não importadas:\n${resultado.data.erros.join("\n")}`
+        : "";
+      window.alert(`${resultado.message}${detalhes}`);
+      await carregarPerguntas();
     } catch (error) {
-      console.error('Erro:', error);
+      window.alert(error instanceof Error ? error.message : "Erro ao importar perguntas.");
+    } finally {
+      setImportando(false);
+      event.target.value = "";
     }
   };
   
@@ -149,7 +161,8 @@ export default function GerenciamentoPerguntasPage() {
   return (
     <main className="flex-1 p-4 sm:p-6 lg:p-8">
       <div className="mx-auto w-full max-w-7xl">
-        <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mb-8">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h1 className="text-2xl font-bold tracking-tight">Gerenciamento de Perguntas</h1>
             <p className="mt-1 text-sm text-slate-500">
@@ -168,18 +181,25 @@ export default function GerenciamentoPerguntasPage() {
             <button
               onClick={handleImportClick}
               type="button"
-              className="inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
-              >
-              Importar PDF
+              disabled={importando}
+              className="inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-60"
+            >
+              {importando ? "Importando..." : "Importar planilha CSV"}
             </button>
-            
+            <a
+              href="/modelos/modelo-importacao-perguntas.csv"
+              download
+              className="inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+            >
+              Baixar modelo CSV
+            </a>
             <input
               type="file"
-              accept="application/pdf"
+              accept=".csv,text/csv"
               ref={fileInputRef}
               onChange={handFileChange}
               className="hidden"
-              />
+            />
             <Link
               href="/dashboard/cadastro-perguntas"
               className="inline-flex items-center justify-center rounded-lg bg-slate-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-slate-800"
@@ -187,6 +207,8 @@ export default function GerenciamentoPerguntasPage() {
               + Nova pergunta
             </Link>
           </div>
+          </div>
+          <p className="mt-3 text-xs text-slate-500 sm:text-right">Para importar em lote, utilize o modelo CSV. PDFs com texto livre não possuem estrutura confiável para identificar automaticamente enunciados, alternativas e gabaritos.</p>
         </div>
 
         <section className="mb-6 rounded-xl border border-slate-200 bg-white shadow-sm">

@@ -90,23 +90,31 @@ function TelaoContent() {
     const videoConfronto = partida.campeonato?.videoConfronto;
     const primeiroAguardando = estado.tela === "aguardando_inicio";
     return (
-      <main className="relative flex h-screen items-center justify-center overflow-hidden bg-slate-950 text-white">
-        {videoConfronto ? (
-          <video key={videoConfronto} src={videoConfronto} autoPlay loop muted playsInline className="absolute inset-0 h-full w-full object-contain" />
-        ) : (
-          <div className="flex h-full w-full items-stretch justify-center">
-            <Mascote grande nome={partida.equipe1} video={partida.equipe1Cadastro?.videoMascote || "/videos/mascote-alfa1.mp4"} ativo={estado.equipeDaVez === "A"} pontos={estado.pontos.equipe1} />
-            <div className="z-10 flex shrink-0 items-center bg-slate-950/80 px-1 text-2xl font-black text-yellow-400 sm:px-3 sm:text-5xl">×</div>
-            <Mascote grande nome={partida.equipe2} video={partida.equipe2Cadastro?.videoMascote || "/videos/mascote-alfa2.mp4"} ativo={estado.equipeDaVez === "B"} pontos={estado.pontos.equipe2} />
-          </div>
+      <main className="relative flex h-screen flex-col overflow-hidden bg-slate-950 px-3 pb-4 pt-4 text-white sm:px-6 sm:pb-6 sm:pt-6">
+        {primeiroAguardando && (
+          <header className="z-10 flex shrink-0 items-center justify-center pb-4 pt-2 sm:pb-6 sm:pt-3">
+            <h1 className="text-center text-2xl font-black uppercase tracking-[0.16em] text-white drop-shadow-lg sm:text-4xl lg:text-5xl">
+              AGUARDANDO INÍCIO
+            </h1>
+          </header>
         )}
-        {primeiroAguardando && <div className="absolute inset-x-0 top-10 text-center"><h1 className="text-3xl font-black uppercase tracking-[0.2em] text-white drop-shadow-lg sm:text-5xl">AGUARDANDO INÍCIO</h1></div>}
-        {videoConfronto && <div className="absolute inset-x-0 bottom-8 flex items-center justify-center gap-3 px-4 sm:gap-8">
+        <section className="relative flex min-h-0 flex-1 items-center justify-center gap-2 pt-2 sm:gap-4 sm:pt-3">
+          {videoConfronto ? (
+            <video key={videoConfronto} src={videoConfronto} autoPlay loop muted playsInline className="h-full w-full object-contain" />
+          ) : (
+            <div className="flex h-full min-h-0 w-full items-stretch justify-center gap-1 sm:gap-3">
+              <Mascote grande nome={partida.equipe1} video={partida.equipe1Cadastro?.videoMascote || "/videos/mascote-alfa1.mp4"} ativo={estado.equipeDaVez === "A"} pontos={estado.pontos.equipe1} />
+              <div className="z-10 flex shrink-0 items-center px-1 text-2xl font-black text-yellow-400 sm:px-3 sm:text-5xl">×</div>
+              <Mascote grande nome={partida.equipe2} video={partida.equipe2Cadastro?.videoMascote || "/videos/mascote-alfa2.mp4"} ativo={estado.equipeDaVez === "B"} pontos={estado.pontos.equipe2} />
+            </div>
+          )}
+        </section>
+        {videoConfronto && <div className="flex shrink-0 items-center justify-center gap-3 px-2 pt-3 sm:gap-8 sm:pt-5">
           <div className={`max-w-[42%] rounded-xl border-2 px-4 py-3 text-center text-sm font-black uppercase shadow-xl sm:px-8 sm:py-4 sm:text-xl ${estado.equipeDaVez === "A" ? "border-yellow-300 bg-yellow-300 text-slate-950 scale-105" : "border-white/30 bg-black/75 text-white"}`}>{partida.equipe1}</div>
           <span className="text-xl font-black text-white drop-shadow">×</span>
           <div className={`max-w-[42%] rounded-xl border-2 px-4 py-3 text-center text-sm font-black uppercase shadow-xl sm:px-8 sm:py-4 sm:text-xl ${estado.equipeDaVez === "B" ? "border-yellow-300 bg-yellow-300 text-slate-950 scale-105" : "border-white/30 bg-black/75 text-white"}`}>{partida.equipe2}</div>
         </div>}
-        <div className="absolute right-4 top-4 rounded-full bg-black/60 px-3 py-1 text-xs text-slate-300">{sincronizado ? "Sincronizado" : "Conectando"}</div>
+        <div className="absolute right-4 top-3 rounded-full bg-black/60 px-3 py-1 text-xs text-slate-300">{sincronizado ? "Sincronizado" : "Conectando"}</div>
       </main>
     );
   }

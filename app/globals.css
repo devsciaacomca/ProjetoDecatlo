@@ -9,3 +9,20 @@
     overflow: hidden;
   }
 }
+
+
+@media print {
+  @page { size: A4; margin: 14mm; }
+  html, body { height: auto !important; min-height: 0 !important; overflow: visible !important; }
+  body { background: #fff !important; }
+  body > div { height: auto !important; min-height: 0 !important; overflow: visible !important; }
+  .print-dashboard-shell, .print-dashboard-inner, .print-dashboard-section, .print-dashboard-content {
+    display: block !important; height: auto !important; min-height: 0 !important; max-height: none !important;
+    overflow: visible !important; position: static !important;
+  }
+  .print-dashboard-chrome, .no-print { display: none !important; }
+  .print-document { width: 100% !important; max-width: none !important; min-height: 0 !important; height: auto !important; overflow: visible !important; }
+  .print-question { break-inside: auto; page-break-inside: auto; }
+  .print-question-heading, .print-question-alternatives, .print-question-answer { break-inside: avoid; page-break-inside: avoid; }
+  * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+}

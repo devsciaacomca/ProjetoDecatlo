@@ -29,9 +29,10 @@ export async function GET(request: NextRequest) {
 
     const url = new URL(request.url);
     const status = url.searchParams.get("status");
+    const campeonatoId = url.searchParams.get("campeonatoId");
 
     const partidas = await prisma.partida.findMany({
-      where: status ? { status } : undefined,
+      where: { ...(status ? { status } : {}), ...(campeonatoId ? { campeonatoId: Number(campeonatoId) } : {}) },
       include: {
         perguntasSelecionadas: {
           orderBy: { ordem: "asc" },
@@ -70,14 +71,19 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
 
     const nome = String(body.nome ?? "").trim();
-    const equipe1 = String(body.equipe1 ?? "").trim();
-    const equipe2 = String(body.equipe2 ?? "").trim();
+    let equipe1 = String(body.equipe1 ?? "").trim();
+    let equipe2 = String(body.equipe2 ?? "").trim();
     const tipo = String(body.tipoPergunta ?? "objetiva");
     const totalPerguntas = Number(body.totalPerguntas);
     const tempoResposta = Number(body.tempoResposta);
     const embaralharPerguntas = Boolean(body.embaralharPerguntas);
     const mostrarExplicacao = Boolean(body.mostrarExplicacao);
     const permitirPular = Boolean(body.permitirPular);
+    const campeonatoId = body.campeonatoId ? Number(body.campeonatoId) : null;
+    const confrontoId = body.confrontoId ? Number(body.confrontoId) : null;
+    const equipe1Id = body.equipe1Id ? Number(body.equipe1Id) : null;
+    const equipe2Id = body.equipe2Id ? Number(body.equipe2Id) : null;
+    const perguntaIds = Array.isArray(body.perguntaIds) ? body.perguntaIds.map(Number).filter(Number.isInteger) : [];
     const assuntos = Array.isArray(body.assuntos)
       ? body.assuntos.filter(
           (item: unknown): item is string => typeof item === "string",
@@ -114,6 +120,24 @@ export async function POST(request: NextRequest) {
       return errorResponse("Selecione pelo menos um assunto.", 400);
     }
 
+    if (campeonatoId) {
+      const campeonato = await prisma.campeonato.findUnique({ where: { id: campeonatoId } });
+      if (!campeonato) return errorResponse("Campeonato não encontrado.", 404);
+    }
+    if (confrontoId) {
+      const confronto = await prisma.confronto.findFirst({ where: { id: confrontoId, campeonatoId: campeonatoId ?? undefined } });
+      if (!confronto) return errorResponse("Confronto não encontrado neste campeonato.", 404);
+      if (confronto.equipe1Id !== equipe1Id || confronto.equipe2Id !== equipe2Id) return errorResponse("As equipes informadas não correspondem ao confronto selecionado.", 400);
+      if (await prisma.partida.findUnique({ where: { confrontoId } })) return errorResponse("Este confronto já possui uma partida cadastrada.", 409);
+    }
+    if (campeonatoId && (equipe1Id || equipe2Id)) {
+      const equipesVinculadas = await prisma.equipe.findMany({ where: { campeonatoId, id: { in: [equipe1Id, equipe2Id].filter((v): v is number => v !== null) } } });
+      if (equipesVinculadas.length !== 2) return errorResponse("As equipes precisam pertencer ao campeonato selecionado.", 400);
+      equipe1 = equipesVinculadas.find((e) => e.id === equipe1Id)?.nome ?? equipe1;
+      equipe2 = equipesVinculadas.find((e) => e.id === equipe2Id)?.nome ?? equipe2;
+      if (equipe1 === equipe2) return errorResponse("As equipes da partida devem ser diferentes.", 400);
+    }
+
     const perguntasDisponiveis = await prisma.pergunta.findMany({
       where: {
         tipo,
@@ -126,15 +150,19 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    if (perguntasDisponiveis.length < totalPerguntas) {
+    const selecionadasBase = perguntaIds.length > 0
+      ? perguntasDisponiveis.filter((pergunta) => perguntaIds.includes(pergunta.id))
+      : perguntasDisponiveis;
+    const quantidadeSolicitada = embaralharPerguntas ? totalPerguntas : selecionadasBase.length;
+    if (selecionadasBase.length < 1 || (embaralharPerguntas && selecionadasBase.length < totalPerguntas)) {
       return errorResponse(
         `Não existem perguntas suficientes para esta configuração. Disponíveis: ${perguntasDisponiveis.length}. Necessárias: ${totalPerguntas}.`,
         400,
       );
     }
 
-    const selecionadas = embaralhar(perguntasDisponiveis)
-      .slice(0, totalPerguntas)
+    const selecionadas = (embaralharPerguntas ? embaralhar(selecionadasBase).slice(0, totalPerguntas) : selecionadasBase)
+      .slice(0, quantidadeSolicitada)
       .map((pergunta, index) => ({
         perguntaId: pergunta.id,
         ordem: index + 1,
@@ -146,18 +174,22 @@ export async function POST(request: NextRequest) {
         equipe1,
         equipe2,
         status: "pronta",
-        perguntas: totalPerguntas,
-        perguntaAtual: 1,
+        perguntas: selecionadas.length,
+        perguntaAtual: 0,
         pontuacaoEquipeA: 0,
         pontuacaoEquipeB: 0,
         tempoResposta,
         embaralharPerguntas,
         mostrarExplicacao,
         permitirPular,
-        equipeDaVez: "A",
+        equipeDaVez: "nenhuma",
         tempoRestante: tempoResposta,
         respostaVisivel: false,
         data: new Date(),
+        ...(campeonatoId ? { campeonato: { connect: { id: campeonatoId } } } : {}),
+        ...(confrontoId ? { confronto: { connect: { id: confrontoId } } } : {}),
+        ...(equipe1Id ? { equipe1Cadastro: { connect: { id: equipe1Id } } } : {}),
+        ...(equipe2Id ? { equipe2Cadastro: { connect: { id: equipe2Id } } } : {}),
         perguntasSelecionadas: {
           create: selecionadas,
         },
@@ -168,6 +200,9 @@ export async function POST(request: NextRequest) {
         },
       },
     });
+    if (confrontoId) {
+      await prisma.confronto.update({ where: { id: confrontoId }, data: { status: "em_andamento" } });
+    }
     await registrarAuditoria({
       session,
       acao: "CRIACAO_PARTIDA",
@@ -178,6 +213,8 @@ export async function POST(request: NextRequest) {
         nome: novaPartida.nome,
         equipe1: novaPartida.equipe1,
         equipe2: novaPartida.equipe2,
+        campeonatoId: novaPartida.campeonatoId,
+        confrontoId: novaPartida.confrontoId,
         perguntas: novaPartida.perguntas,
         tempoResposta: novaPartida.tempoResposta,
       },

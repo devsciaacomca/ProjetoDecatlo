@@ -7,7 +7,7 @@ import type { EstadoJogo } from "@/types/partida-jogo";
 export type GameAction =
   | {
       type: "INICIAR_PARTIDA";
-      cronometroFimEm: number;
+      cronometroFimEm: number | null;
     }
   | {
       type: "PAUSAR_PARTIDA";
@@ -54,7 +54,10 @@ export type GameAction =
       type: "AVALIAR_RESPOSTA";
       resultado: "correta" | "incorreta";
       pontos: EstadoJogo["pontos"];
-      proximaEquipe: "A" | "B";
+      proximaEquipe: "A" | "B" | null;
+      tentativa: 1 | 2;
+      cicloEncerrado: boolean;
+      equipeRespondente: "A" | "B";
       cronometroFimEm: number | null;
       tempoRestante: number;
     }
@@ -70,8 +73,9 @@ export type GameAction =
       quantidade: number;
       pontos: EstadoJogo["pontos"];
     }
-  | {
-      type: "MOSTRAR_RESPOSTA";
+  | { type: "MOSTRAR_PERGUNTA" }
+  | { type: "REGISTRAR_APERTO"; equipe: "A" | "B" }
+  | { type: "MOSTRAR_RESPOSTA";
     }
   | {
       type: "ESCONDER_RESPOSTA";
@@ -104,6 +108,7 @@ interface UseGameSyncProps {
   onAction: (action: GameAction) => void;
 
   onStateReceived: (state: EstadoJogo) => void;
+  onButtonPress?: (equipe: "A" | "B") => void;
 }
 
 export function useGameSync({
@@ -112,12 +117,14 @@ export function useGameSync({
   estadoAtual,
   onAction,
   onStateReceived,
+  onButtonPress,
 }: UseGameSyncProps) {
   const socketRef = useRef<Socket | null>(null);
 
   const estadoRef = useRef<EstadoJogo>(estadoAtual);
 
   const [conectado, setConectado] = useState(false);
+  const [botoeiraConectada, setBotoeiraConectada] = useState(false);
 
   useEffect(() => {
     estadoRef.current = estadoAtual;
@@ -155,7 +162,7 @@ export function useGameSync({
       }
     });
 
-    socket.on("disconnect", () => setConectado(false));
+    socket.on("disconnect", () => { setConectado(false); setBotoeiraConectada(false); });
 
     const handleMessage = (message: GameMessage) => {
       switch (message.type) {
@@ -183,9 +190,12 @@ export function useGameSync({
           }
 
           socket.emit("sync-game-state", {
-            type: "STATE_RESPONSE",
-            state: estadoRef.current,
-          } satisfies GameMessage);
+            partidaId,
+            message: {
+              type: "STATE_RESPONSE",
+              state: estadoRef.current,
+            } satisfies GameMessage,
+          });
           break;
         }
 
@@ -206,17 +216,27 @@ export function useGameSync({
     };
 
     socket.on("game-state-updated", handleMessage);
+    const handleButtonPress = (payload: { equipe: "A" | "B" }) => {
+      if (payload.equipe === "A" || payload.equipe === "B") onButtonPress?.(payload.equipe);
+    };
+    socket.on("button-press-accepted", handleButtonPress);
+    const handleButtonDeviceStatus = (payload: { connected: boolean }) => setBotoeiraConectada(Boolean(payload.connected));
+    socket.on("button-device-status", handleButtonDeviceStatus);
 
     return () => {
       socket.off("game-state-updated", handleMessage);
+      socket.off("button-press-accepted", handleButtonPress);
+      socket.off("button-device-status", handleButtonDeviceStatus);
       socket.disconnect();
       socketRef.current = null;
       setConectado(false);
+      setBotoeiraConectada(false);
     };
-  }, [partidaId, role, onAction, onStateReceived]);
+  }, [partidaId, role, onAction, onStateReceived, onButtonPress]);
 
   return {
     conectado,
+    botoeiraConectada,
     enviarAcao,
   };
 }

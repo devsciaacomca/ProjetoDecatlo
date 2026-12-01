@@ -40,6 +40,9 @@ export async function GET(
         respostas: {
           orderBy: { respondidaEm: "asc" },
         },
+        campeonato: { select: { id: true, nome: true, videoConfronto: true, videoEmpate: true } },
+        equipe1Cadastro: { select: { id: true, nome: true, videoMascote: true, videoVitoria: true } },
+        equipe2Cadastro: { select: { id: true, nome: true, videoMascote: true, videoVitoria: true } },
       },
     });
 

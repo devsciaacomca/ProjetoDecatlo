@@ -30,10 +30,18 @@ type PartidaBanco = {
   embaralharPerguntas: boolean;
   mostrarExplicacao: boolean;
   permitirPular: boolean;
-  equipeDaVez: string;
+  equipeDaVez: string | null;
+  campeonatoId?: number | null;
+  confrontoId?: number | null;
+  faseTela?: "aguardando_inicio" | "confronto" | "pergunta";
+  tentativaAtual?: number;
+  cicloEncerrado?: boolean;
   tempoRestante: number;
   respostaVisivel: boolean;
   resultadoPergunta: string | null;
+  campeonato?: { videoConfronto: string | null; videoEmpate: string | null } | null;
+  equipe1Cadastro?: { videoMascote: string | null; videoVitoria: string | null } | null;
+  equipe2Cadastro?: { videoMascote: string | null; videoVitoria: string | null } | null;
   /** * O Prisma retorna Date. * A API JSON normalmente entrega string. */ cronometroFimEm:
     | string
     | Date
@@ -51,9 +59,12 @@ interface GameContextValue {
   estado: EstadoJogo;
   configuracao: ConfiguracaoJogo;
   sincronizado: boolean;
+  botoeiraConectada: boolean;
   carregando: boolean;
   erro: string | null;
   iniciarPartida: () => void;
+  mostrarPergunta: () => void;
+  registrarAperto: (equipe: EquipeDaVez) => void;
   pausarPartida: () => void;
   finalizarPartida: () => void;
   iniciarCronometro: () => void;
@@ -97,11 +108,14 @@ function criarEstado(partida: PartidaBanco): EstadoJogo {
     partidaId: partida.id,
     status: mapStatus(partida.status),
     perguntaAtual: Math.max(partida.perguntaAtual || 1, 1),
+    tela: partida.faseTela ?? (partida.perguntaAtual > 0 ? "confronto" : "aguardando_inicio"),
+    tentativa: partida.tentativaAtual === 2 ? 2 : 1,
+    cicloEncerrado: partida.cicloEncerrado ?? false,
     pontos: {
       equipe1: partida.pontuacaoEquipeA ?? 0,
       equipe2: partida.pontuacaoEquipeB ?? 0,
     },
-    equipeDaVez: partida.equipeDaVez === "B" ? "B" : "A",
+    equipeDaVez: partida.equipeDaVez === "B" ? "B" : partida.equipeDaVez === "A" ? "A" : null,
     tempoRestante: partida.tempoRestante ?? partida.tempoResposta ?? 30,
     cronometroFimEm: partida.cronometroFimEm
       ? new Date(partida.cronometroFimEm).getTime()
@@ -122,6 +136,7 @@ function aplicarAcao(estado: EstadoJogo, action: GameAction): EstadoJogo {
       return {
         ...estado,
         status: "em_andamento",
+        tela: estado.tela === "aguardando_inicio" ? "confronto" : estado.tela,
         cronometroFimEm: action.cronometroFimEm,
       };
     case "PAUSAR_PARTIDA":
@@ -153,6 +168,10 @@ function aplicarAcao(estado: EstadoJogo, action: GameAction): EstadoJogo {
       return {
         ...estado,
         perguntaAtual: action.perguntaAtual,
+        tela: "confronto",
+        equipeDaVez: null,
+        tentativa: 1,
+        cicloEncerrado: false,
         tempoRestante: action.tempoRestante,
         cronometroFimEm: null,
         status: "pausada",
@@ -164,6 +183,12 @@ function aplicarAcao(estado: EstadoJogo, action: GameAction): EstadoJogo {
     case "TROCAR_EQUIPE":
     case "DEFINIR_EQUIPE":
       return { ...estado, equipeDaVez: action.equipeDaVez };
+    case "REGISTRAR_APERTO":
+      if (estado.tela !== "confronto" || estado.cicloEncerrado || estado.equipeDaVez) return estado;
+      return { ...estado, equipeDaVez: action.equipe };
+    case "MOSTRAR_PERGUNTA":
+      if (!estado.equipeDaVez || estado.cicloEncerrado) return estado;
+      return { ...estado, tela: "pergunta", status: "em_andamento" };
 
     case "SELECIONAR_RESPOSTA":
       return {
@@ -183,17 +208,14 @@ function aplicarAcao(estado: EstadoJogo, action: GameAction): EstadoJogo {
         respostaVisivel: false,
 
         // Se errou, a próxima equipe assume.
-        equipeDaVez: action.proximaEquipe,
-
-        // Permite uma nova tentativa.
+        equipeDaVez: action.proximaEquipe ?? action.equipeRespondente,
+        tentativa: action.tentativa,
+        cicloEncerrado: action.cicloEncerrado,
         respostaSelecionada: null,
-        equipeQueRespondeu:
-          action.resultado === "correta" ? estado.equipeQueRespondeu : null,
-
+        equipeQueRespondeu: action.equipeRespondente,
         cronometroFimEm: action.cronometroFimEm,
         tempoRestante: action.tempoRestante,
-
-        status: action.resultado === "incorreta" ? "em_andamento" : "pausada",
+        status: "pausada",
       };
     case "ADICIONAR_PONTO":
     case "REMOVER_PONTO":
@@ -266,7 +288,10 @@ export function GameProvider({ children, partidaId, role }: GameProviderProps) {
       equipe1: 0,
       equipe2: 0,
     },
-    equipeDaVez: "A" as const,
+    equipeDaVez: null,
+    tela: "aguardando_inicio" as const,
+    tentativa: 1 as const,
+    cicloEncerrado: false,
     tempoRestante: 0,
     cronometroFimEm: null,
     respostaSelecionada: null,
@@ -275,12 +300,23 @@ export function GameProvider({ children, partidaId, role }: GameProviderProps) {
     resultado: null,
   }, [estado, partidaId]);
 
-  const { conectado, enviarAcao } = useGameSync({
+  const receberAperto = useCallback((equipe: EquipeDaVez) => {
+    setEstado((atual) => {
+      if (!atual) return atual;
+      const novo = aplicarAcao(atual, { type: "REGISTRAR_APERTO", equipe });
+      if (role === "control") {
+        void fetch(`/api/partidas/${partidaId}/estado`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(novo) });
+      }
+      return novo;
+    });
+  }, [partidaId, role]);
+  const { conectado, botoeiraConectada, enviarAcao } = useGameSync({
     partidaId,
     role,
     estadoAtual: estadoSeguro,
     onAction: aplicarAcaoRemota,
     onStateReceived: receberEstado,
+    onButtonPress: receberAperto,
   });
   const persistirEstado = useCallback(
     async (novoEstado: EstadoJogo) => {
@@ -356,9 +392,8 @@ export function GameProvider({ children, partidaId, role }: GameProviderProps) {
   }, [statusCronometro, cronometroFimEm, role, persistirEstado]);
 
   const iniciarPartida = useCallback(() => {
-    const fim = Date.now() + estadoSeguro.tempoRestante * 1000;
-    executarAcao({ type: "INICIAR_PARTIDA", cronometroFimEm: fim });
-  }, [estadoSeguro.tempoRestante, executarAcao]);
+    executarAcao({ type: "INICIAR_PARTIDA", cronometroFimEm: null });
+  }, [executarAcao]);
   const pausarPartida = useCallback(
     () => executarAcao({ type: "PAUSAR_PARTIDA" }),
     [executarAcao],
@@ -403,7 +438,7 @@ export function GameProvider({ children, partidaId, role }: GameProviderProps) {
     }
     executarAcao({
       type: "PROXIMA_PERGUNTA",
-      perguntaAtual: estadoSeguro.perguntaAtual + 1,
+      perguntaAtual: Math.max(1, estadoSeguro.perguntaAtual + 1),
       tempoRestante: partida.tempoResposta,
     });
   }, [partida, estadoSeguro.perguntaAtual, executarAcao]);
@@ -428,6 +463,8 @@ export function GameProvider({ children, partidaId, role }: GameProviderProps) {
       equipeDaVez: estadoSeguro.equipeDaVez === "A" ? "B" : "A",
     });
   }, [estadoSeguro.equipeDaVez, executarAcao]);
+  const mostrarPergunta = useCallback(() => executarAcao({ type: "MOSTRAR_PERGUNTA" }), [executarAcao]);
+  const registrarAperto = useCallback((equipe: EquipeDaVez) => executarAcao({ type: "REGISTRAR_APERTO", equipe }), [executarAcao]);
   const definirEquipe = useCallback(
     (equipe: EquipeDaVez) =>
       executarAcao({ type: "DEFINIR_EQUIPE", equipeDaVez: equipe }),
@@ -435,6 +472,7 @@ export function GameProvider({ children, partidaId, role }: GameProviderProps) {
   );
   const selecionarResposta = useCallback(
     (resposta: string) => {
+      if (!estadoSeguro.equipeDaVez) return;
       executarAcao({
         type: "SELECIONAR_RESPOSTA",
         resposta,
@@ -446,41 +484,25 @@ export function GameProvider({ children, partidaId, role }: GameProviderProps) {
 
   const avaliarResposta = useCallback(
     (resultado: Exclude<ResultadoPergunta, null>) => {
+      if (!estadoSeguro.equipeDaVez || estadoSeguro.cicloEncerrado) return;
       const pontos = { ...estadoSeguro.pontos };
-
       if (resultado === "correta") {
-        if (estadoSeguro.equipeDaVez === "A") {
-          pontos.equipe1 += 1;
-        } else {
-          pontos.equipe2 += 1;
-        }
+        const quantidade = estadoSeguro.tentativa === 1 ? 1 : 0.5;
+        if (estadoSeguro.equipeDaVez === "A") pontos.equipe1 += quantidade;
+        else pontos.equipe2 += quantidade;
       }
-
-      const proximaEquipe =
-        resultado === "incorreta"
-          ? estadoSeguro.equipeDaVez === "A"
-            ? "B"
-            : "A"
-          : estadoSeguro.equipeDaVez;
-
-      const tempo = partida?.tempoResposta ?? 30;
-
+      const errouPrimeira = resultado === "incorreta" && estadoSeguro.tentativa === 1;
+      const proximaEquipe = errouPrimeira ? (estadoSeguro.equipeDaVez === "A" ? "B" : "A") : null;
+      const tentativa: 1 | 2 = errouPrimeira ? 2 : estadoSeguro.tentativa;
+      const cicloEncerrado = resultado === "correta" || !errouPrimeira;
       executarAcao({
-        type: "AVALIAR_RESPOSTA",
-        resultado,
-        pontos,
-        proximaEquipe,
-        tempoRestante: resultado === "incorreta" ? tempo : 0,
-        cronometroFimEm:
-          resultado === "incorreta" ? Date.now() + tempo * 1000 : null,
+        type: "AVALIAR_RESPOSTA", resultado, pontos, proximaEquipe,
+        tentativa, cicloEncerrado, equipeRespondente: estadoSeguro.equipeDaVez,
+        tempoRestante: partida?.tempoResposta ?? 30,
+        cronometroFimEm: null,
       });
     },
-    [
-      estadoSeguro.pontos,
-      estadoSeguro.equipeDaVez,
-      partida?.tempoResposta,
-      executarAcao,
-    ],
+    [estadoSeguro.pontos, estadoSeguro.equipeDaVez, estadoSeguro.tentativa, estadoSeguro.cicloEncerrado, executarAcao, partida?.tempoResposta],
   );
   const adicionarPonto = useCallback(
     (equipe: EquipeDaVez, quantidade = 1) => {
@@ -521,8 +543,11 @@ export function GameProvider({ children, partidaId, role }: GameProviderProps) {
     const inicial = criarEstado(partida);
     inicial.status = "aguardando";
     inicial.perguntaAtual = 1;
+    inicial.tela = "aguardando_inicio";
+    inicial.tentativa = 1;
+    inicial.cicloEncerrado = false;
     inicial.pontos = { equipe1: 0, equipe2: 0 };
-    inicial.equipeDaVez = "A";
+    inicial.equipeDaVez = null;
     inicial.tempoRestante = partida.tempoResposta;
     inicial.cronometroFimEm = null;
     inicial.respostaVisivel = false;
@@ -555,7 +580,10 @@ export function GameProvider({ children, partidaId, role }: GameProviderProps) {
       embaralharPerguntas: false,
       mostrarExplicacao: true,
       permitirPular: true,
-      equipeDaVez: "A",
+      equipeDaVez: null,
+      faseTela: "aguardando_inicio",
+      tentativaAtual: 1,
+      cicloEncerrado: false,
       tempoRestante: 30,
       respostaVisivel: false,
       resultadoPergunta: null,
@@ -575,9 +603,12 @@ export function GameProvider({ children, partidaId, role }: GameProviderProps) {
         estado: estadoSeguro,
         configuracao,
         sincronizado: conectado,
+        botoeiraConectada,
         carregando,
         erro,
         iniciarPartida,
+        mostrarPergunta,
+        registrarAperto,
         pausarPartida,
         finalizarPartida,
         iniciarCronometro,

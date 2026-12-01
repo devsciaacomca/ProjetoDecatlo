@@ -9,6 +9,7 @@ type TelaFinalProps = {
   pontos2: number;
   videoEquipe1: string;
   videoEquipe2: string;
+  videoEmpate?: string;
   onJogarNovamente?: () => void;
 };
 
@@ -19,6 +20,7 @@ export default function TelaFinal({
   pontos2,
   videoEquipe1,
   videoEquipe2,
+  videoEmpate,
   onJogarNovamente,
 }: TelaFinalProps) {
   const vencedor =
@@ -44,8 +46,8 @@ export default function TelaFinal({
 
   if (vencedor === "EMPATE") {
     return (
-      <main className="flex min-h-screen items-center justify-center overflow-hidden bg-slate-950 px-4 py-8 text-white">
-        <div className="w-full max-w-5xl text-center">
+      <main className="flex min-h-screen items-center justify-center bg-slate-950 px-4 py-8 text-white">
+        <div className="w-full text-center">
           <div className="mx-auto flex h-24 w-24 items-center justify-center rounded-full bg-yellow-400/10 ring-1 ring-yellow-400/30">
             <Trophy
               size={48}
@@ -53,6 +55,11 @@ export default function TelaFinal({
             />
           </div>
 
+          {videoEmpate && (
+            <div className="mx-auto mb-5 flex h-[65vh] w-full items-center justify-center bg-black">
+              <video src={videoEmpate} autoPlay loop muted playsInline className="h-full w-full object-contain" />
+            </div>
+          )}
           <p className="mt-8 text-sm font-black uppercase tracking-[0.4em] text-yellow-400">
             Resultado final
           </p>
@@ -112,13 +119,13 @@ export default function TelaFinal({
   }
 
   return (
-    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-slate-950 px-4 py-6 text-white">
+    <main className="relative flex min-h-screen items-center justify-center bg-slate-950 px-4 py-6 text-white">
       {/* Efeito de fundo */}
       <div className="pointer-events-none absolute inset-0">
         <div className="absolute left-1/2 top-1/2 h-[500px] w-[500px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-yellow-400/10 blur-[120px]" />
       </div>
 
-      <div className="relative z-10 w-full max-w-6xl text-center">
+      <div className="relative z-10 w-full text-center">
         {/* Título */}
 
         <div className="flex items-center justify-center gap-3">
@@ -147,7 +154,7 @@ export default function TelaFinal({
 
         {/* Vídeo */}
 
-        <div className="mx-auto mt-8 w-full max-w-4xl overflow-hidden rounded-3xl border border-yellow-400/20 bg-black shadow-2xl shadow-black/50">
+        <div className="mt-6 flex h-[65vh] w-full items-center justify-center bg-black shadow-2xl shadow-black/50">
           {videoVencedor && (
             <video
               key={videoVencedor}
@@ -156,7 +163,7 @@ export default function TelaFinal({
               playsInline
               muted
               controls={false}
-              className="aspect-video w-full object-cover"
+              className="h-full w-full object-contain"
               onEnded={(event) => {
                 const video = event.currentTarget;
 

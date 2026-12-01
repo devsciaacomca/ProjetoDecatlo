@@ -251,3 +251,56 @@ Antes de começar, confirme:
 - [ ] Entendi como enviar um Pull Request
 
 **Se tudo estiver marcado, você já está pronto para começar a desenvolver. 🚀**
+
+---
+
+## Campeonatos, chaveamento e vídeos locais
+
+A área **Dashboard > Campeonatos** permite criar campeonatos, cadastrar equipes, editar seus nomes, organizar confrontos e criar partidas vinculadas a cada confronto.
+
+### Banco de dados
+
+Depois de instalar as dependências, gere o Prisma Client e aplique a migration:
+
+```bash
+npx prisma generate
+npx prisma migrate deploy
+```
+
+A migration `20261201150000_campeonatos_equipes_confrontos_pontuacao_decimal` cria `Campeonato`, `Equipe` e `Confronto`, relaciona as partidas ao campeonato/confronto e altera a pontuação para aceitar meios pontos.
+
+### Vídeos
+
+Os uploads autenticados são gravados em `public/media/campeonatos/` na máquina que executa o servidor Next.js. O PostgreSQL guarda somente o caminho público relativo (`/media/campeonatos/...`). Formatos aceitos: MP4, WebM, MOV e M4V; limite atual de 500 MB por arquivo.
+
+A pasta `public/media/` está no `.gitignore` para que os vídeos não sejam enviados ao Git. Faça backup dessa pasta separadamente. Se a aplicação for executada dentro de um container, monte um volume persistente para `/app/public/media`, por exemplo `./public/media:/app/public/media`.
+
+### Botoeira física (interface Socket.IO preparada)
+
+O servidor Socket.IO aceita eventos `button-press` autenticados por `BUTTON_DEVICE_TOKEN`. Configure a variável no ambiente do processo que inicia `server.js`:
+
+```env
+BUTTON_DEVICE_TOKEN="gere-um-token-aleatorio-longo"
+```
+
+O dispositivo ou bridge conectado à mesma rede deve conectar ao endereço do servidor e registrar-se na partida. O Controle exibirá o status da botoeira:
+
+```js
+socket.emit("register-button-device", { partidaId, token: process.env.BUTTON_DEVICE_TOKEN });
+socket.emit("button-press", {
+  partidaId,
+  equipe: "A", // ou "B"
+  token: process.env.BUTTON_DEVICE_TOKEN,
+});
+```
+
+O primeiro evento válido recebido pelo servidor naquela rodada é aceito e transmitido ao Controle e ao Telão. Os eventos seguintes são recusados até o controlador avançar para a próxima pergunta. O servidor limpa o bloqueio ao iniciar a partida ou avançar/voltar pergunta.
+
+A integração física (GPIO, USB/serial, ESP32 ou Raspberry Pi) ainda depende do firmware/bridge que leia os botões e envie esse evento. Os botões “Simular botão” no Controle servem para testar a lógica antes de conectar o hardware.
+
+
+### Inicialização com sincronização e botoeira
+
+Use `npm run dev` no desenvolvimento e `npm start` em produção. Ambos iniciam o servidor customizado (`server.js`), que hospeda o Next.js e o Socket.IO no mesmo endereço. Não use `next start` diretamente para as partidas sincronizadas, pois esse comando não inicia o servidor Socket.IO personalizado.
+
+Mantenha uma única instância do `server.js` para cada ambiente enquanto o Socket.IO e o bloqueio da primeira botoeira estiverem em memória. Para escalar horizontalmente no futuro, será necessário compartilhar salas e bloqueios com um adapter/armazenamento como Redis.

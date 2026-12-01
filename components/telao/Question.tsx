@@ -206,24 +206,7 @@ export default function Question({
                 );
               })}
             </div>
-          ) : (
-            <div className="flex items-center justify-center">
-              <div
-                className="rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 text-center"
-                style={{
-                  padding:
-                    "calc(16px * var(--q-scale, 1)) calc(28px * var(--q-scale, 1))",
-                }}
-              >
-                <p
-                  className="font-bold text-slate-400"
-                  style={{ fontSize: "calc(16px * var(--q-scale, 1))" }}
-                >
-                  Pergunta aberta
-                </p>
-              </div>
-            </div>
-          )}
+          ) : null}
 
           {/* ÁREA RESERVADA PARA RESPOSTA */}
           <div className="flex items-center justify-center">

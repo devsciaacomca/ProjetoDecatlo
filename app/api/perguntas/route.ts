@@ -56,8 +56,12 @@ export async function GET(request: NextRequest) {
 
     const skip = (pagina - 1) * porPagina;
 
-    const where = termo
-      ? {
+    const tipoFiltro = url.searchParams.get("tipo") || undefined;
+    const assuntosFiltro = url.searchParams.get("assuntosFiltro")?.split(",").map((v) => v.trim()).filter(Boolean) ?? [];
+    const where = {
+      ...(tipoFiltro ? { tipo: tipoFiltro } : {}),
+      ...(assuntosFiltro.length ? { assunto: { in: assuntosFiltro } } : {}),
+      ...(termo ? {
           OR: [
             {
               assunto: {
@@ -72,8 +76,8 @@ export async function GET(request: NextRequest) {
               },
             },
           ],
-        }
-      : {};
+        } : {}),
+    };
 
     const [total, perguntas] = await Promise.all([
       prisma.pergunta.count({ where }),

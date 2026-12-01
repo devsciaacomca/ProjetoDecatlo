@@ -3,18 +3,19 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "node server.js",
     "dev:ws": "node server.js",
     "start:ws": "node server.js --production",
     "deploy": "node scripts/deploy.js",
     "build": "next build",
-    "start": "next start",
-    "start:lan": "next start -H 0.0.0.0 -p 3000",
+    "start": "node server.js --production",
+    "start:lan": "node server.js --production",
     "lint": "eslint",
     "postinstall": "prisma generate",
     "db:migrate": "prisma migrate deploy",
     "db:seed": "prisma db seed",
-    "db:studio": "prisma studio"
+    "db:studio": "prisma studio",
+    "dev:next": "next dev"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.9.1",

@@ -71,15 +71,45 @@ function TelaoContent() {
         equipe2={partida.equipe2}
         pontos1={estado.pontos.equipe1}
         pontos2={estado.pontos.equipe2}
-        videoEquipe1="/videos/mascote-alfa1-vitoria.mp4"
-        videoEquipe2="/videos/mascote-alfa2-vitoria.mp4"
-        onJogarNovamente={resetarPartida}
+        videoEquipe1={partida.equipe1Cadastro?.videoVitoria || "/videos/mascote-alfa1-vitoria.mp4"}
+        videoEquipe2={partida.equipe2Cadastro?.videoVitoria || "/videos/mascote-alfa2-vitoria.mp4"}
+        videoEmpate={partida.campeonato?.videoEmpate || undefined}
+        onJogarNovamente={partida.confrontoId ? undefined : resetarPartida}
       />
     );
   }
 
   const equipeDaVez =
-    estado.equipeDaVez === "A" ? partida.equipe1 : partida.equipe2;
+    estado.equipeDaVez === "A" || (!estado.equipeDaVez && estado.equipeQueRespondeu === "A")
+      ? partida.equipe1
+      : estado.equipeDaVez === "B" || (!estado.equipeDaVez && estado.equipeQueRespondeu === "B")
+        ? partida.equipe2
+        : "";
+
+  if (estado.tela !== "pergunta") {
+    const videoConfronto = partida.campeonato?.videoConfronto;
+    const primeiroAguardando = estado.tela === "aguardando_inicio";
+    return (
+      <main className="relative flex h-screen items-center justify-center overflow-hidden bg-slate-950 text-white">
+        {videoConfronto ? (
+          <video key={videoConfronto} src={videoConfronto} autoPlay loop muted playsInline className="absolute inset-0 h-full w-full object-contain" />
+        ) : (
+          <div className="flex h-full w-full items-stretch justify-center">
+            <Mascote grande nome={partida.equipe1} video={partida.equipe1Cadastro?.videoMascote || "/videos/mascote-alfa1.mp4"} ativo={estado.equipeDaVez === "A"} pontos={estado.pontos.equipe1} />
+            <div className="z-10 flex shrink-0 items-center bg-slate-950/80 px-1 text-2xl font-black text-yellow-400 sm:px-3 sm:text-5xl">×</div>
+            <Mascote grande nome={partida.equipe2} video={partida.equipe2Cadastro?.videoMascote || "/videos/mascote-alfa2.mp4"} ativo={estado.equipeDaVez === "B"} pontos={estado.pontos.equipe2} />
+          </div>
+        )}
+        {primeiroAguardando && <div className="absolute inset-x-0 top-10 text-center"><h1 className="text-3xl font-black uppercase tracking-[0.2em] text-white drop-shadow-lg sm:text-5xl">AGUARDANDO INÍCIO</h1></div>}
+        {videoConfronto && <div className="absolute inset-x-0 bottom-8 flex items-center justify-center gap-3 px-4 sm:gap-8">
+          <div className={`max-w-[42%] rounded-xl border-2 px-4 py-3 text-center text-sm font-black uppercase shadow-xl sm:px-8 sm:py-4 sm:text-xl ${estado.equipeDaVez === "A" ? "border-yellow-300 bg-yellow-300 text-slate-950 scale-105" : "border-white/30 bg-black/75 text-white"}`}>{partida.equipe1}</div>
+          <span className="text-xl font-black text-white drop-shadow">×</span>
+          <div className={`max-w-[42%] rounded-xl border-2 px-4 py-3 text-center text-sm font-black uppercase shadow-xl sm:px-8 sm:py-4 sm:text-xl ${estado.equipeDaVez === "B" ? "border-yellow-300 bg-yellow-300 text-slate-950 scale-105" : "border-white/30 bg-black/75 text-white"}`}>{partida.equipe2}</div>
+        </div>}
+        <div className="absolute right-4 top-4 rounded-full bg-black/60 px-3 py-1 text-xs text-slate-300">{sincronizado ? "Sincronizado" : "Conectando"}</div>
+      </main>
+    );
+  }
 
   if (!pergunta) {
     return (
@@ -125,7 +155,7 @@ function TelaoContent() {
         <div className="flex shrink-0 items-center justify-center gap-2 sm:gap-5 lg:gap-10">
           <Mascote
             nome={partida.equipe1}
-            video="/videos/mascote-alfa1.mp4"
+            video={partida.equipe1Cadastro?.videoMascote || "/videos/mascote-alfa1.mp4"}
             ativo={estado.equipeDaVez === "A"}
             pontos={estado.pontos.equipe1}
           />
@@ -147,7 +177,7 @@ function TelaoContent() {
 
           <Mascote
             nome={partida.equipe2}
-            video="/videos/mascote-alfa2.mp4"
+            video={partida.equipe2Cadastro?.videoMascote || "/videos/mascote-alfa2.mp4"}
             ativo={estado.equipeDaVez === "B"}
             pontos={estado.pontos.equipe2}
           />
@@ -156,7 +186,8 @@ function TelaoContent() {
         {/* EQUIPE DA VEZ */}
         <div className="flex h-8 shrink-0 items-center justify-center sm:h-9">
           <div className="rounded-full border border-slate-700 bg-slate-900 px-4 py-1 text-[10px] font-black uppercase tracking-widest text-yellow-400 sm:text-xs">
-            {equipeDaVez} responde
+            {estado.cicloEncerrado ? `${equipeDaVez} respondeu` : `${equipeDaVez} responde`}
+            {estado.tentativa === 2 && !estado.cicloEncerrado && <span className="ml-2 text-amber-300">• RÉPLICA — 0,5 PONTO</span>}
           </div>
         </div>
 

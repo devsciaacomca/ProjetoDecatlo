@@ -88,13 +88,16 @@ model Partida {
   status                String
   perguntas             Int
   perguntaAtual         Int      @default(0)
-  pontuacaoEquipeA      Int      @default(0)
-  pontuacaoEquipeB      Int      @default(0)
+  pontuacaoEquipeA      Float    @default(0)
+  pontuacaoEquipeB      Float    @default(0)
   tempoResposta         Int      @default(30)
   embaralharPerguntas   Boolean  @default(false)
   mostrarExplicacao     Boolean  @default(true)
   permitirPular         Boolean  @default(true)
-  equipeDaVez           String   @default("A")
+  equipeDaVez           String   @default("nenhuma")
+  faseTela              String   @default("aguardando_inicio")
+  tentativaAtual        Int      @default(1)
+  cicloEncerrado        Boolean  @default(false)
   tempoRestante         Int      @default(30)
   cronometroFimEm      DateTime?
   respostaVisivel       Boolean  @default(false)
@@ -105,7 +108,16 @@ model Partida {
 
   perguntasSelecionadas PartidaPergunta[]
   respostas              PartidaResposta[]
+  campeonatoId           Int?
+  confrontoId            Int?      @unique
+  equipe1Id              Int?
+  equipe2Id              Int?
+  campeonato              Campeonato? @relation(fields: [campeonatoId], references: [id], onDelete: SetNull)
+  confronto               Confronto? @relation(fields: [confrontoId], references: [id], onDelete: SetNull)
+  equipe1Cadastro         Equipe? @relation("PartidaEquipe1", fields: [equipe1Id], references: [id], onDelete: SetNull)
+  equipe2Cadastro         Equipe? @relation("PartidaEquipe2", fields: [equipe2Id], references: [id], onDelete: SetNull)
 
+  @@index([campeonatoId])
   @@index([status])
   @@index([data])
 }
@@ -130,7 +142,7 @@ model PartidaResposta {
   equipe       String
   resultado    String
   resposta     String?
-  pontos       Int      @default(0)
+  pontos       Float    @default(0)
   respondidaEm DateTime @default(now())
 
   partida  Partida  @relation(fields: [partidaId], references: [id], onDelete: Cascade)
@@ -157,4 +169,69 @@ model AuditLog {
   @@index([acao])
   @@index([entidade])
   @@index([criadoEm])
+}
+
+
+model Campeonato {
+  id                    Int        @id @default(autoincrement())
+  nome                  String
+  descricao             String?    @db.Text
+  status                String     @default("planejado")
+  quantidadeEquipes     Int        @default(0)
+  formato               String     @default("eliminatoria")
+  videoConfronto        String?
+  videoEmpate           String?
+  criadoEm              DateTime   @default(now())
+  atualizadoEm          DateTime   @updatedAt
+  equipes               Equipe[]
+  confrontos            Confronto[]
+  partidas               Partida[]
+
+  @@index([status])
+  @@index([criadoEm])
+}
+
+model Equipe {
+  id                    Int        @id @default(autoincrement())
+  campeonatoId          Int
+  nome                  String
+  sigla                 String?
+  cor                   String?
+  logo                  String?
+  videoMascote          String?
+  videoVitoria          String?
+  posicao                Int?
+  campeonato             Campeonato @relation(fields: [campeonatoId], references: [id], onDelete: Cascade)
+  confrontosComoEquipe1 Confronto[] @relation("ConfrontoEquipe1")
+  confrontosComoEquipe2 Confronto[] @relation("ConfrontoEquipe2")
+  confrontosVencidos    Confronto[] @relation("ConfrontoVencedor")
+  partidasEquipe1      Partida[]   @relation("PartidaEquipe1")
+  partidasEquipe2      Partida[]   @relation("PartidaEquipe2")
+
+  @@unique([campeonatoId, nome])
+  @@index([campeonatoId])
+}
+
+model Confronto {
+  id                    Int        @id @default(autoincrement())
+  campeonatoId          Int
+  fase                  String
+  ordem                  Int
+  equipe1Id              Int?
+  equipe2Id              Int?
+  vencedorId             Int?
+  status                 String     @default("aguardando")
+  proximoConfrontoId     Int?
+  slotProximo            String?
+  campeonato             Campeonato @relation(fields: [campeonatoId], references: [id], onDelete: Cascade)
+  equipe1                Equipe?    @relation("ConfrontoEquipe1", fields: [equipe1Id], references: [id], onDelete: SetNull)
+  equipe2                Equipe?    @relation("ConfrontoEquipe2", fields: [equipe2Id], references: [id], onDelete: SetNull)
+  vencedor               Equipe?    @relation("ConfrontoVencedor", fields: [vencedorId], references: [id], onDelete: SetNull)
+  proximoConfronto        Confronto? @relation("AvancoConfronto", fields: [proximoConfrontoId], references: [id], onDelete: SetNull)
+  confrontosAnteriores   Confronto[] @relation("AvancoConfronto")
+  partida                Partida?
+
+  @@unique([campeonatoId, fase, ordem])
+  @@index([campeonatoId, fase])
+  @@index([status])
 }

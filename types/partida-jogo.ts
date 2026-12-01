@@ -1,6 +1,7 @@
 import type { Partida } from "@/types/partidas";
 
 export type EquipeDaVez = "A" | "B";
+export type TelaJogo = "aguardando_inicio" | "confronto" | "pergunta";
 
 export type StatusJogo =
   | "aguardando"
@@ -28,7 +29,13 @@ export interface EstadoJogo {
 
   pontos: Pontuacao;
 
-  equipeDaVez: EquipeDaVez;
+  equipeDaVez: EquipeDaVez | null;
+
+  tela: TelaJogo;
+
+  tentativa: 1 | 2;
+
+  cicloEncerrado: boolean;
 
   tempoRestante: number;
 

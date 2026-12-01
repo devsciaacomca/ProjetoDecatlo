@@ -33,10 +33,13 @@ function ControleContent() {
     estado,
     configuracao,
     sincronizado,
+    botoeiraConectada,
     carregando,
     erro,
 
     iniciarPartida,
+    mostrarPergunta,
+    registrarAperto,
     pausarPartida,
     finalizarPartida,
 
@@ -48,8 +51,6 @@ function ControleContent() {
     perguntaAnterior,
     pularPergunta,
 
-    trocarEquipe,
-    definirEquipe,
 
     adicionarPonto,
     removerPonto,
@@ -80,7 +81,7 @@ function ControleContent() {
   }
 
   const equipeDaVez =
-    estado.equipeDaVez === "A" ? partida.equipe1 : partida.equipe2;
+    estado.equipeDaVez === "A" ? partida.equipe1 : estado.equipeDaVez === "B" ? partida.equipe2 : estado.equipeQueRespondeu === "A" ? partida.equipe1 : estado.equipeQueRespondeu === "B" ? partida.equipe2 : "Aguardando botão";
 
   const progresso =
     configuracao.totalPerguntas > 0
@@ -122,6 +123,9 @@ function ControleContent() {
               {sincronizado ? "Telão conectado" : "Aguardando telão"}
             </div>
 
+            <div className={`inline-flex items-center gap-2 rounded-lg border px-4 py-2.5 text-sm ${botoeiraConectada ? "border-green-200 bg-green-50 text-green-700" : "border-amber-200 bg-amber-50 text-amber-800"}`}>
+              <Radio size={16} /> {botoeiraConectada ? "Botoeira conectada" : "Botoeira desconectada"}
+            </div>
             <Link
               href={`/telao/${params.id}`}
               target="_blank"
@@ -243,7 +247,7 @@ function ControleContent() {
 
                   {equipeAtiva && (
                     <span className="rounded-full bg-slate-900 px-2.5 py-1 text-xs font-semibold text-white">
-                      Vez
+                      Responde agora
                     </span>
                   )}
                 </div>
@@ -266,18 +270,28 @@ function ControleContent() {
                     onClick={() => adicionarPonto(equipe)}
                     disabled={estado.status === "finalizada"}
                     className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-slate-900 text-white hover:bg-slate-800 disabled:opacity-40"
-                    title="Adicionar ponto"
+                    title="Adicionar 1 ponto"
                   >
                     <Plus size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => adicionarPonto(equipe, 0.5)}
+                    disabled={estado.status === "finalizada"}
+                    className="rounded-lg border border-slate-300 px-2 text-[11px] font-bold hover:bg-slate-50 disabled:opacity-40"
+                    title="Adicionar meio ponto"
+                  >
+                    +0,5
                   </button>
 
                   <button
                     type="button"
-                    onClick={() => definirEquipe(equipe)}
-                    disabled={estado.status === "finalizada"}
+                    onClick={() => registrarAperto(equipe)}
+                    disabled={estado.status === "finalizada" || estado.tela !== "confronto" || Boolean(estado.equipeDaVez)}
                     className="ml-2 rounded-lg border border-slate-300 px-3 text-xs font-semibold hover:bg-slate-50 disabled:opacity-40"
+                    title="Simula o acionamento do botão físico desta equipe"
                   >
-                    Definir vez
+                    Simular botão
                   </button>
                 </div>
               </div>
@@ -305,8 +319,10 @@ function ControleContent() {
                 </div>
 
                 <p className="mt-1 truncate text-sm font-semibold">
-                  Vez: {equipeDaVez}
+                  {estado.cicloEncerrado ? `Última resposta: ${equipeDaVez}` : estado.equipeDaVez ? `Vez: ${equipeDaVez}` : "Aguardando acionamento do botão"}
                 </p>
+                {estado.tentativa === 2 && !estado.cicloEncerrado && <p className="mt-1 text-xs font-bold text-amber-700">RÉPLICA — vale 0,5 ponto</p>}
+                {estado.cicloEncerrado && <p className="mt-1 text-xs font-bold text-green-700">Ciclo encerrado — avance para a próxima pergunta</p>}
               </div>
 
               <div className="shrink-0 rounded-lg bg-slate-900 px-4 py-2 text-center text-white">
@@ -321,6 +337,13 @@ function ControleContent() {
             </div>
 
             <div className="p-4">
+              {estado.tela !== "pergunta" && (
+                <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-4">
+                  <p className="text-sm font-semibold text-amber-900">A pergunta ainda não foi liberada no telão.</p>
+                  <p className="mt-1 text-xs text-amber-800">A equipe que pressionar primeiro o botão físico recebe a vez. Para testar sem a botoeira, use “Simular botão” nos cartões das equipes.</p>
+                  <button type="button" onClick={mostrarPergunta} disabled={!estado.equipeDaVez || estado.cicloEncerrado || estado.status === "finalizada"} className="mt-3 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-40">Mostrar pergunta no telão</button>
+                </div>
+              )}
               {!pergunta ? (
                 <div className="p-8 text-center text-sm text-slate-500">
                   Nenhuma pergunta encontrada.
@@ -350,7 +373,7 @@ function ControleContent() {
                             onClick={() =>
                               selecionarResposta(alternativa.texto)
                             }
-                            disabled={estado.status === "finalizada"}
+                            disabled={estado.status === "finalizada" || estado.tela !== "pergunta" || !estado.equipeDaVez || estado.cicloEncerrado}
                             className={`flex min-h-12 items-center gap-3 rounded-lg border px-3 py-2 text-left transition ${
                               selecionada
                                 ? "border-blue-600 bg-blue-50 ring-2 ring-blue-100"
@@ -395,8 +418,10 @@ function ControleContent() {
                         type="button"
                         disabled={
                           estado.status === "finalizada" ||
-                          (pergunta.tipo !== "aberta" &&
-                            !estado.respostaSelecionada)
+                          estado.tela !== "pergunta" ||
+                          !estado.equipeDaVez ||
+                          estado.cicloEncerrado ||
+                          (pergunta.tipo !== "aberta" && !estado.respostaSelecionada)
                         }
                         onClick={() => avaliarResposta("correta")}
                         className="inline-flex items-center justify-center gap-2 rounded-lg bg-green-600 px-3 py-2.5 text-sm font-bold text-white transition hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-40"
@@ -409,8 +434,10 @@ function ControleContent() {
                         type="button"
                         disabled={
                           estado.status === "finalizada" ||
-                          (pergunta.tipo !== "aberta" &&
-                            !estado.respostaSelecionada)
+                          estado.tela !== "pergunta" ||
+                          !estado.equipeDaVez ||
+                          estado.cicloEncerrado ||
+                          (pergunta.tipo !== "aberta" && !estado.respostaSelecionada)
                         }
                         onClick={() => avaliarResposta("incorreta")}
                         className="inline-flex items-center justify-center gap-2 rounded-lg bg-red-600 px-3 py-2.5 text-sm font-bold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-40"
@@ -462,8 +489,8 @@ function ControleContent() {
                         }`}
                       >
                         {estado.resultado === "correta"
-                          ? "Resposta correta!"
-                          : "Resposta errada — vez da outra equipe"}
+                          ? `Resposta correta! ${estado.tentativa === 2 ? "+0,5 ponto" : "+1 ponto"}`
+                          : estado.tentativa === 2 && estado.cicloEncerrado ? "Réplica incorreta — nenhum ponto" : "Resposta errada — vez da outra equipe para a réplica"}
                       </div>
                     )}
                   </div>
@@ -575,11 +602,11 @@ function ControleContent() {
                   <button
                     type="button"
                     onClick={proximaPergunta}
-                    disabled={estado.status === "finalizada"}
+                    disabled={estado.status === "finalizada" || !estado.cicloEncerrado}
                     className="rounded-lg border px-3 py-2.5 text-xs font-semibold hover:bg-slate-50 disabled:opacity-40"
                   >
                     <ArrowRight size={15} className="mx-auto mb-1" />
-                    Próxima
+                    Próxima pergunta
                   </button>
                 </div>
 
@@ -597,14 +624,7 @@ function ControleContent() {
               </div>
 
               {/* EQUIPE */}
-              <button
-                type="button"
-                onClick={trocarEquipe}
-                disabled={estado.status === "finalizada"}
-                className="w-full rounded-lg bg-slate-100 px-3 py-2.5 text-xs font-semibold hover:bg-slate-200 disabled:opacity-40"
-              >
-                Trocar equipe da vez
-              </button>
+              <p className="rounded-lg bg-slate-50 p-3 text-xs leading-5 text-slate-500">A botoeira física será reconhecida pelo servidor em tempo real. Os botões “Simular botão” servem apenas para teste manual enquanto o hardware não estiver conectado.</p>
             </div>
           </aside>
         </section>

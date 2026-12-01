@@ -1,13 +1,18 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 
 type TipoPergunta = "objetiva" | "aberta";
 
-export default function NovaPartidaPage() {
+function NovaPartidaForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const campeonatoId = searchParams.get("campeonatoId");
+  const confrontoId = searchParams.get("confrontoId");
+  const equipe1Id = searchParams.get("equipe1Id");
+  const equipe2Id = searchParams.get("equipe2Id");
 
   const [nomeJogo, setNomeJogo] = useState("Decatlo");
   const [equipe1, setEquipe1] = useState("");
@@ -28,6 +33,8 @@ export default function NovaPartidaPage() {
   const [carregandoAssuntos, setCarregandoAssuntos] = useState(true);
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState("");
+  const [perguntasDisponiveis, setPerguntasDisponiveis] = useState<Array<{id:number; assunto:string; enunciado:string}>>([]);
+  const [perguntasSelecionadas, setPerguntasSelecionadas] = useState<number[]>([]);
 
   useEffect(() => {
     async function carregarAssuntos() {
@@ -54,6 +61,41 @@ export default function NovaPartidaPage() {
     carregarAssuntos();
   }, []);
 
+  useEffect(() => {
+    if (!campeonatoId || !confrontoId) return;
+    fetch(`/api/campeonatos/${campeonatoId}`).then((r) => r.json()).then((r) => {
+      const confronto = r.data?.confrontos?.find((c: {id:number}) => c.id === Number(confrontoId));
+      if (confronto) {
+        setEquipe1(confronto.equipe1?.nome ?? "");
+        setEquipe2(confronto.equipe2?.nome ?? "");
+        setNomeJogo(`${r.data.nome} - ${confronto.fase} ${confronto.ordem}`);
+      }
+    }).catch(() => undefined);
+  }, [campeonatoId, confrontoId]);
+
+  useEffect(() => {
+    if (embaralharPerguntas || assuntosSelecionados.length === 0) return;
+
+    const controller = new AbortController();
+    const params = new URLSearchParams({ tipo: tipoPergunta, assuntosFiltro: assuntosSelecionados.join(","), porPagina: "5000", pagina: "1" });
+
+    fetch(`/api/perguntas?${params}`, { signal: controller.signal })
+      .then((r) => r.json())
+      .then((r) => {
+        if (controller.signal.aborted) return;
+        const rows = r.data?.registros ?? [];
+        setPerguntasDisponiveis(rows);
+        setPerguntasSelecionadas(rows.map((q: {id:number}) => q.id));
+        setTotalPerguntas(rows.length);
+      })
+      .catch((error: unknown) => {
+        if (error instanceof Error && error.name === "AbortError") return;
+        if (!controller.signal.aborted) setPerguntasDisponiveis([]);
+      });
+
+    return () => controller.abort();
+  }, [embaralharPerguntas, tipoPergunta, assuntosSelecionados]);
+
   function alternarAssunto(assunto: string) {
     setAssuntosSelecionados((prev) =>
       prev.includes(assunto)
@@ -74,6 +116,8 @@ export default function NovaPartidaPage() {
       setErro("As duas equipes precisam ser diferentes.");
       return;
     }
+
+    if (!embaralharPerguntas && perguntasSelecionadas.length === 0) { setErro("Selecione pelo menos uma pergunta."); return; }
 
     if (assuntosSelecionados.length === 0) {
       setErro("Selecione pelo menos um assunto.");
@@ -97,6 +141,11 @@ export default function NovaPartidaPage() {
           mostrarExplicacao,
           permitirPular,
           assuntos: assuntosSelecionados,
+          perguntaIds: embaralharPerguntas ? [] : perguntasSelecionadas,
+          campeonatoId: campeonatoId ? Number(campeonatoId) : null,
+          confrontoId: confrontoId ? Number(confrontoId) : null,
+          equipe1Id: equipe1Id ? Number(equipe1Id) : null,
+          equipe2Id: equipe2Id ? Number(equipe2Id) : null,
         }),
       });
 
@@ -108,7 +157,7 @@ export default function NovaPartidaPage() {
         );
       }
 
-      router.push("/dashboard/partidas");
+      router.push(campeonatoId ? `/dashboard/campeonatos/${campeonatoId}` : "/dashboard/partidas");
     } catch (error) {
       setErro(
         error instanceof Error
@@ -156,7 +205,8 @@ export default function NovaPartidaPage() {
                 <input
                   value={equipe1}
                   onChange={(e) => setEquipe1(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-4 py-3 text-sm outline-none focus:border-slate-700"
+                  disabled={Boolean(confrontoId)}
+                  className="w-full rounded-lg border border-slate-300 px-4 py-3 text-sm outline-none focus:border-slate-700 disabled:bg-slate-100"
                   placeholder="Nome da equipe"
                 />
               </div>
@@ -168,7 +218,8 @@ export default function NovaPartidaPage() {
                 <input
                   value={equipe2}
                   onChange={(e) => setEquipe2(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-4 py-3 text-sm outline-none focus:border-slate-700"
+                  disabled={Boolean(confrontoId)}
+                  className="w-full rounded-lg border border-slate-300 px-4 py-3 text-sm outline-none focus:border-slate-700 disabled:bg-slate-100"
                   placeholder="Nome da equipe"
                 />
               </div>
@@ -184,6 +235,7 @@ export default function NovaPartidaPage() {
             </div>
 
             <div className="space-y-6 p-5">
+              {campeonatoId && <div className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800">Esta partida ficará vinculada ao campeonato e ao confronto selecionado.</div>}
               <div>
                 <label className="mb-3 block text-sm font-medium">
                   Tipo de pergunta
@@ -217,14 +269,15 @@ export default function NovaPartidaPage() {
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
                   <label className="mb-2 block text-sm font-medium">
-                    Total de perguntas
+                    {embaralharPerguntas ? "Total de perguntas" : "Perguntas selecionadas"}
                   </label>
                   <input
                     type="number"
                     min={1}
                     value={totalPerguntas}
+                    disabled={!embaralharPerguntas}
                     onChange={(e) => setTotalPerguntas(Number(e.target.value))}
-                    className="w-full rounded-lg border border-slate-300 px-4 py-3 text-sm outline-none focus:border-slate-700"
+                    className="w-full rounded-lg border border-slate-300 px-4 py-3 text-sm outline-none focus:border-slate-700 disabled:bg-slate-100"
                   />
                 </div>
 
@@ -284,6 +337,17 @@ export default function NovaPartidaPage() {
                 )}
               </div>
 
+              {!embaralharPerguntas && assuntosSelecionados.length > 0 && (
+                <div className="rounded-lg border border-slate-200 p-4">
+                  <div className="mb-3 flex items-center justify-between gap-3"><div><h3 className="font-semibold">Selecione as perguntas</h3><p className="text-xs text-slate-500">Todas as perguntas dos assuntos selecionados são exibidas.</p></div><span className="text-sm font-semibold">{perguntasSelecionadas.length} selecionadas</span></div>
+                  <div className="max-h-72 space-y-2 overflow-y-auto">
+                    {perguntasDisponiveis.map((q) => <label key={q.id} className="flex cursor-pointer gap-3 rounded-md border border-slate-100 p-3 text-sm"><input type="checkbox" checked={perguntasSelecionadas.includes(q.id)} onChange={(e) => setPerguntasSelecionadas((old) => { const next = e.target.checked ? [...old, q.id] : old.filter((id) => id !== q.id); setTotalPerguntas(next.length); return next; })} /><span><span className="mr-2 text-xs font-semibold text-slate-500">{q.assunto}</span>{q.enunciado}</span></label>)}
+                    {!perguntasDisponiveis.length && <p className="text-sm text-slate-500">Nenhuma pergunta encontrada para esses filtros.</p>}
+                  </div>
+                  <p className="mt-3 text-xs text-slate-500">A partida será criada com {perguntasSelecionadas.length} perguntas, na ordem em que forem selecionadas.</p>
+                </div>
+              )}
+
               <div className="space-y-3">
                 <label className="flex cursor-pointer items-center justify-between rounded-lg border border-slate-200 p-4">
                   <span>
@@ -291,7 +355,7 @@ export default function NovaPartidaPage() {
                       Embaralhar perguntas
                     </span>
                     <span className="text-xs text-slate-500">
-                      Sorteia a ordem antes de salvar a partida.
+                      Sorteia a ordem e seleciona a quantidade definida. Desativado: você escolhe as perguntas manualmente.
                     </span>
                   </span>
                   <input
@@ -365,5 +429,14 @@ export default function NovaPartidaPage() {
         </div>
       </div>
     </main>
+  );
+}
+
+
+export default function NovaPartidaPage() {
+  return (
+    <Suspense fallback={<main className="flex-1 p-8 text-sm text-slate-500">Carregando configuração da partida...</main>}>
+      <NovaPartidaForm />
+    </Suspense>
   );
 }

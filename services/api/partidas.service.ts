@@ -29,6 +29,11 @@ export interface CriarPartidaPayload {
   mostrarExplicacao: boolean;
   permitirPular: boolean;
   assuntos: string[];
+  campeonatoId?: number | null;
+  confrontoId?: number | null;
+  equipe1Id?: number | null;
+  equipe2Id?: number | null;
+  perguntaIds?: number[];
 }
 
 // Payload para a atualização do estado/andamento da partida
@@ -39,7 +44,11 @@ export interface AtualizarEstadoPartidaPayload {
     equipe1: number;
     equipe2: number;
   };
-  equipeDaVez: "A" | "B";
+  equipeDaVez: "A" | "B" | null;
+  tela?: "aguardando_inicio" | "confronto" | "pergunta";
+  tentativa?: 1 | 2;
+  cicloEncerrado?: boolean;
+  equipeQueRespondeu?: "A" | "B" | null;
   tempoRestante: number;
   cronometroFimEm: number | null;
   respostaVisivel: boolean;

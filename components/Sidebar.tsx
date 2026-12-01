@@ -8,6 +8,7 @@ import {
   LogOut,
   Monitor,
   PlusCircle,
+  Trophy,
   Users,
   X,
 } from "lucide-react";
@@ -33,8 +34,14 @@ const menuSections = [
   },
 
   {
-    title: "Partidas",
+    title: "Competições",
     items: [
+      {
+        href: "/dashboard/campeonatos",
+        label: "Campeonatos",
+        icon: Trophy,
+        permission: "jogo.configurar",
+      },
       {
         href: "/dashboard/partidas/nova",
         label: "Nova partida",

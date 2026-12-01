@@ -24,11 +24,7 @@ type EstadoRecebido = {
     equipe2: number;
   };
 
-  equipeDaVez: "A" | "B" | null;
-  equipeQueRespondeu?: "A" | "B" | null;
-  tela?: "aguardando_inicio" | "confronto" | "pergunta";
-  tentativa?: 1 | 2;
-  cicloEncerrado?: boolean;
+  equipeDaVez: "A" | "B";
 
   tempoRestante: number;
 
@@ -88,7 +84,7 @@ export async function PATCH(request: NextRequest, { params }: RouteContext) {
 
     const body = (await request.json()) as EstadoRecebido;
 
-    if (!Number.isInteger(body.perguntaAtual) || body.perguntaAtual < 0) {
+    if (!Number.isInteger(body.perguntaAtual) || body.perguntaAtual < 1) {
       return errorResponse("Pergunta atual inválida.", 400);
     }
 
@@ -96,7 +92,7 @@ export async function PATCH(request: NextRequest, { params }: RouteContext) {
       return errorResponse("Tempo restante inválido.", 400);
     }
 
-    if (!body.pontos || !Number.isFinite(body.pontos.equipe1) || !Number.isFinite(body.pontos.equipe2) || body.pontos.equipe1 < 0 || body.pontos.equipe2 < 0) {
+    if (!body.pontos || body.pontos.equipe1 < 0 || body.pontos.equipe2 < 0) {
       return errorResponse("Pontuação inválida.", 400);
     }
 
@@ -128,10 +124,7 @@ export async function PATCH(request: NextRequest, { params }: RouteContext) {
 
         pontuacaoEquipeB: body.pontos.equipe2,
 
-        equipeDaVez: body.equipeDaVez ?? "nenhuma",
-        faseTela: body.tela ?? "confronto",
-        tentativaAtual: body.tentativa ?? 1,
-        cicloEncerrado: body.cicloEncerrado ?? false,
+        equipeDaVez: body.equipeDaVez,
 
         tempoRestante: body.tempoRestante,
 
@@ -165,43 +158,17 @@ export async function PATCH(request: NextRequest, { params }: RouteContext) {
           },
           update: {
             resultado: body.resultado,
-            equipe: body.equipeQueRespondeu ?? body.equipeDaVez ?? "nenhuma",
-            pontos: body.resultado === "correta" ? (body.tentativa === 2 ? 0.5 : 1) : 0,
+            equipe: body.equipeDaVez,
+            pontos: body.resultado === "correta" ? 1 : 0,
           },
           create: {
             partidaId: id,
             perguntaId: partidaPergunta.perguntaId,
-            equipe: body.equipeQueRespondeu ?? body.equipeDaVez ?? "nenhuma",
+            equipe: body.equipeDaVez,
             resultado: body.resultado,
-            pontos: body.resultado === "correta" ? (body.tentativa === 2 ? 0.5 : 1) : 0,
+            pontos: body.resultado === "correta" ? 1 : 0,
           },
         });
-      }
-    }
-
-    // Ao finalizar uma partida vinculada ao chaveamento, registra o vencedor
-    // e encaminha a equipe automaticamente para o próximo confronto.
-    if (novoStatus === "finalizada" && partida.confrontoId && partida.status !== "finalizada") {
-      const vencedorId = body.pontos.equipe1 > body.pontos.equipe2
-        ? partida.equipe1Id
-        : body.pontos.equipe2 > body.pontos.equipe1
-          ? partida.equipe2Id
-          : null;
-      const confronto = await prisma.confronto.findUnique({ where: { id: partida.confrontoId } });
-      if (confronto) {
-        if (!vencedorId) {
-          await prisma.confronto.update({ where: { id: confronto.id }, data: { status: "empate", vencedorId: null } });
-        } else {
-          await prisma.confronto.update({ where: { id: confronto.id }, data: { status: "finalizado", vencedorId } });
-          if (confronto.proximoConfrontoId) {
-            await prisma.confronto.update({
-              where: { id: confronto.proximoConfrontoId },
-              data: confronto.slotProximo === "A" ? { equipe1Id: vencedorId } : { equipe2Id: vencedorId },
-            });
-          } else {
-            await prisma.campeonato.update({ where: { id: partida.campeonatoId! }, data: { status: "finalizado" } });
-          }
-        }
       }
     }
 
@@ -211,35 +178,16 @@ export async function PATCH(request: NextRequest, { params }: RouteContext) {
      * Não registramos cada atualização do cronômetro.
      */
 
-    if (houveMudancaStatus) {
-      let acao = "ALTERACAO_STATUS_PARTIDA";
-
-      if (novoStatus === "em_andamento") {
-        acao = "INICIO_PARTIDA";
-      }
-
-      if (novoStatus === "pausada") {
-        acao = "PAUSA_PARTIDA";
-      }
-
-      if (novoStatus === "finalizada") {
-        acao = "FINALIZACAO_PARTIDA";
-      }
-
+    // A auditoria registra apenas a finalização da partida.
+    // Inícios e pausas são eventos operacionais frequentes e não precisam
+    // gerar entradas repetidas no histórico.
+    if (houveMudancaStatus && novoStatus === "finalizada") {
       await registrarAuditoria({
         session,
-        acao,
+        acao: "FINALIZACAO_PARTIDA",
         entidade: "Partida",
         entidadeId: partida.id,
-        descricao: `${
-          acao === "INICIO_PARTIDA"
-            ? "Iniciou"
-            : acao === "PAUSA_PARTIDA"
-              ? "Pausou"
-              : acao === "FINALIZACAO_PARTIDA"
-                ? "Finalizou"
-                : "Alterou o status da"
-        } partida "${partida.nome}".`,
+        descricao: `Finalizou a partida "${partida.nome}".`,
         detalhes: {
           statusAnterior: partida.status,
           novoStatus,

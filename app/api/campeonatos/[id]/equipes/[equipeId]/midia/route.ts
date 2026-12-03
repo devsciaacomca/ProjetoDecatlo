@@ -24,7 +24,7 @@ export async function POST(request: NextRequest, { params }: Ctx) {
     await mkdir(dir, { recursive: true });
     const filename = `${tipo}-${randomUUID()}${ext}`;
     await writeFile(path.join(dir, filename), Buffer.from(await file.arrayBuffer()));
-    const publicPath = `/media/campeonatos/${campeonatoId}/equipes/${idEquipe}/${filename}`;
+    const publicPath = `/api/media/campeonatos/${campeonatoId}/equipes/${idEquipe}/${filename}`;
     const atualizado = await prisma.equipe.update({ where: { id: idEquipe }, data: { videoMascote: publicPath } });
     return successResponse({ path: publicPath, equipe: atualizado }, "Vídeo enviado e salvo na máquina da aplicação.");
   } catch (error) { console.error("Erro no upload do vídeo da equipe:", error); return commonErrors.internalServerError(); }

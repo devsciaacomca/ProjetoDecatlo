@@ -46,7 +46,7 @@ export async function POST(
     await mkdir(dir, { recursive: true });
     const filename = `${tipo}-${randomUUID()}${ext}`;
     await writeFile(path.join(dir, filename), Buffer.from(await arquivo.arrayBuffer()));
-    const publicPath = `/media/partidas/${id}/${filename}`;
+    const publicPath = `/api/media/partidas/${id}/${filename}`;
 
     const atualizado = await prisma.partida.update({
       where: { id },

@@ -86,18 +86,18 @@ function TelaoContent() {
   if (estado.tela !== "pergunta") {
     const primeiroAguardando = estado.tela === "aguardando_inicio";
     return (
-      <main className="relative flex h-screen flex-col overflow-hidden bg-slate-950 px-3 pb-4 pt-4 text-white sm:px-6 sm:pb-6 sm:pt-6">
+      <main className="relative flex h-[100dvh] min-h-0 flex-col overflow-hidden bg-slate-950 px-2 pb-2 pt-2 text-white sm:px-6 sm:pb-4 sm:pt-4">
         {primeiroAguardando && (
-          <header className="z-10 flex shrink-0 items-center justify-center pb-4 pt-2 sm:pb-6 sm:pt-3">
-            <h1 className="text-center text-2xl font-black uppercase tracking-[0.16em] text-white drop-shadow-lg sm:text-4xl lg:text-5xl">
+          <header className="z-10 flex shrink-0 items-center justify-center pb-[clamp(0.5rem,2dvh,1.5rem)] pt-1">
+            <h1 className="text-center text-[clamp(1.1rem,4dvh,3rem)] font-black uppercase tracking-[0.16em] text-white drop-shadow-lg">
               AGUARDANDO INÍCIO
             </h1>
           </header>
         )}
-        <section className="relative flex min-h-0 flex-1 items-center justify-center gap-2 pt-2 sm:gap-4 sm:pt-3">
-          <div className="flex h-full min-h-0 w-full items-center justify-center gap-1 sm:gap-3">
+        <section className="relative flex min-h-0 flex-1 items-center justify-center gap-1 py-1 sm:gap-4 sm:py-2">
+          <div className="flex h-full min-h-0 w-full min-w-0 items-center justify-center gap-[clamp(0.25rem,1vw,1rem)] overflow-hidden">
             <Mascote grande nome={partida.equipe1} video={partida.equipe1Cadastro?.videoMascote || "/videos/mascote-alfa1.mp4"} ativo={estado.equipeDaVez === "A"} pontos={estado.pontos.equipe1} />
-            <div className="z-10 flex shrink-0 items-center px-1 text-2xl font-black text-yellow-400 sm:px-3 sm:text-5xl">×</div>
+            <div className="z-10 flex shrink-0 items-center px-0.5 text-[clamp(1rem,4dvh,2.75rem)] font-black text-yellow-400 sm:px-2">×</div>
             <Mascote grande nome={partida.equipe2} video={partida.equipe2Cadastro?.videoMascote || "/videos/mascote-alfa2.mp4"} ativo={estado.equipeDaVez === "B"} pontos={estado.pontos.equipe2} />
           </div>
         </section>
@@ -130,7 +130,7 @@ function TelaoContent() {
     estado.status === "pausada" && estado.tempoRestante > 0;
 
   return (
-    <main className="flex h-screen min-h-0 flex-col overflow-hidden bg-slate-950 text-white">
+    <main className="flex h-[100dvh] min-h-0 flex-col overflow-hidden bg-slate-950 text-white">
       {/* HEADER */}
       <header className="flex shrink-0 items-center justify-center border-b border-slate-800 px-4 py-2 sm:px-6 lg:py-3">
         <div className="text-center leading-tight">
@@ -147,7 +147,7 @@ function TelaoContent() {
       {/* CONTEÚDO */}
       <section className="flex min-h-0 flex-1 flex-col overflow-hidden px-3 py-2 sm:px-5 sm:py-3 lg:px-8">
         {/* MASCOTES / CRONÔMETRO */}
-        <div className="flex shrink-0 items-center justify-center gap-2 sm:gap-5 lg:gap-10">
+        <div className="flex h-[clamp(6.5rem,24dvh,17rem)] min-h-0 shrink-0 items-center justify-center gap-[clamp(0.25rem,1.5vw,2.5rem)] overflow-visible">
           <Mascote
             nome={partida.equipe1}
             video={partida.equipe1Cadastro?.videoMascote || "/videos/mascote-alfa1.mp4"}

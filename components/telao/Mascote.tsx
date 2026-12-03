@@ -13,68 +13,52 @@ export default function Mascote({
 }) {
   return (
     <div
-      className={`relative flex min-h-0 min-w-0 flex-none w-fit max-w-full items-center justify-center ${
-        grande ? "h-full" : ""
-      }`}
+      className={
+        grande
+          ? "relative flex h-full min-h-0 min-w-0 flex-1 basis-0 items-center justify-center"
+          : "relative flex min-h-0 min-w-0 flex-none items-center justify-center"
+      }
     >
+      {/* A moldura acompanha o tamanho real do vídeo e não corta o selo superior. */}
       <div
-        className={`
-          relative min-h-0 min-w-0 h-full w-fit max-w-full
-          rounded-2xl border-2
-          transition-[border-color,box-shadow] duration-500 sm:rounded-3xl
-          ${
-            ativo
-              ? "border-yellow-400 shadow-[0_0_60px_rgba(250,204,21,0.3)]"
-              : "border-slate-700"
-          }
-        `}
+        className={`relative inline-flex h-fit w-fit max-h-full max-w-full shrink-0 rounded-2xl border-2 p-0 sm:rounded-3xl ${
+          ativo
+            ? "border-yellow-400 shadow-[0_0_40px_rgba(250,204,21,0.25)]"
+            : "border-slate-700"
+        }`}
       >
-        <div className="relative flex h-full min-h-0 min-w-0 w-fit max-w-full items-center justify-center overflow-hidden rounded-[calc(1rem-2px)] sm:rounded-[calc(1.5rem-2px)]">
-        <video
-          src={video}
-          autoPlay
-          loop
-          muted
-          playsInline
-          className={
-            grande
-              ? "block h-auto w-auto max-h-full max-w-full object-contain"
-              : "block aspect-[9/16] h-44 w-auto max-w-full object-contain sm:h-56 lg:h-64"
-          }
-        />
+        {/* Somente a área da imagem recebe overflow-hidden. */}
+        <div className="relative h-fit w-fit max-h-full max-w-full overflow-hidden rounded-[0.8rem] sm:rounded-[1.3rem]">
+          <video
+            src={video}
+            autoPlay
+            loop
+            muted
+            playsInline
+            className="block h-auto w-auto max-w-full shrink-0 object-contain"
+            style={{
+              // Mantém a proporção intrínseca e reduz apenas quando necessário.
+              maxWidth: grande ? "min(42vw, 720px)" : "min(28vw, 320px)",
+              maxHeight: grande ? "78dvh" : "22dvh",
+            }}
+          />
 
-        <div
-          className={`absolute inset-x-0 bottom-0 flex flex-col items-center bg-gradient-to-t from-black via-black/80 to-transparent px-2 ${
-            grande
-              ? "pb-5 pt-16 sm:pb-8"
-              : "pb-2.5 pt-8 sm:px-2.5 sm:pb-3 sm:pt-10"
-          }`}
-        >
-          <p
-            className={`max-w-full truncate text-center font-black uppercase tracking-wide text-white drop-shadow-md ${
-              grande
-                ? "text-lg sm:text-2xl lg:text-4xl"
-                : "text-xs sm:text-sm lg:text-base"
-            }`}
-          >
-            {nome}
-          </p>
-          <div className="mt-1 rounded-lg border border-white/10 bg-black/60 px-3 py-0.5 backdrop-blur-sm sm:px-3.5 sm:py-1">
-            <p
-              className={`text-center font-black text-yellow-400 drop-shadow-[0_2px_10px_rgba(250,204,21,0.5)] ${
-                grande
-                  ? "text-3xl sm:text-5xl lg:text-7xl"
-                  : "text-xl sm:text-2xl lg:text-3xl"
-              }`}
-            >
-              {pontos}
+          {/* Identificação inferior permanece dentro da imagem e da moldura. */}
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col items-center bg-gradient-to-t from-black/95 via-black/65 to-transparent px-1 pb-1 pt-8 sm:px-2 sm:pb-2 sm:pt-12">
+            <p className="max-w-full truncate text-center text-[clamp(8px,1.5dvh,16px)] font-black uppercase tracking-wide text-white drop-shadow-md">
+              {nome}
             </p>
+            <div className="mt-0.5 max-w-full rounded-lg border border-white/10 bg-black/60 px-2 py-0.5 backdrop-blur-sm sm:px-3">
+              <p className="text-center text-[clamp(12px,2.8dvh,28px)] font-black text-yellow-400 drop-shadow-[0_2px_10px_rgba(250,204,21,0.5)]">
+                {pontos}
+              </p>
+            </div>
           </div>
         </div>
-        </div>
 
+        {/* Selo centralizado sobre a borda superior; escala com o tamanho disponível. */}
         {ativo && (
-          <div className="absolute right-2 top-0 z-20 -translate-y-1/2 rounded-sm border border-yellow-400 bg-slate-950 px-2 py-0.5 text-center text-[8px] font-black uppercase leading-none tracking-wide text-yellow-300 shadow-sm sm:right-3 sm:text-[9px]">
+          <div className="pointer-events-none absolute left-1/2 top-0 z-20 w-max max-w-[calc(100%-0.5rem)] -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full border border-yellow-300 bg-slate-950/95 px-[clamp(4px,0.65vw,10px)] py-[clamp(1px,0.25dvh,4px)] text-center text-[clamp(6px,min(1vw,1.1dvh),11px)] font-black uppercase leading-none tracking-wide text-yellow-300 shadow-md">
             Vez da equipe
           </div>
         )}

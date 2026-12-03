@@ -1,6 +1,6 @@
 "use client";
 
-import { RotateCcw, Trophy } from "lucide-react";
+import { Trophy } from "lucide-react";
 
 type TelaFinalProps = {
   equipe1: string;
@@ -9,8 +9,6 @@ type TelaFinalProps = {
   pontos2: number;
   videoEquipe1: string;
   videoEquipe2: string;
-  videoEmpate?: string;
-  onJogarNovamente?: () => void;
 };
 
 export default function TelaFinal({
@@ -20,217 +18,66 @@ export default function TelaFinal({
   pontos2,
   videoEquipe1,
   videoEquipe2,
-  videoEmpate,
-  onJogarNovamente,
 }: TelaFinalProps) {
-  const vencedor =
-    pontos1 > pontos2
-      ? "A"
-      : pontos2 > pontos1
-        ? "B"
-        : "EMPATE";
-
-  const equipeVencedora =
-    vencedor === "A"
-      ? equipe1
-      : vencedor === "B"
-        ? equipe2
-        : null;
-
-  const videoVencedor =
-    vencedor === "A"
-      ? videoEquipe1
-      : vencedor === "B"
-        ? videoEquipe2
-        : null;
-
-  if (vencedor === "EMPATE") {
-    return (
-      <main className="flex min-h-screen items-center justify-center bg-slate-950 px-4 py-8 text-white">
-        <div className="w-full text-center">
-          <div className="mx-auto flex h-24 w-24 items-center justify-center rounded-full bg-yellow-400/10 ring-1 ring-yellow-400/30">
-            <Trophy
-              size={48}
-              className="text-yellow-400"
-            />
-          </div>
-
-          {videoEmpate && (
-            <div className="mx-auto mb-5 flex h-[65vh] w-full items-center justify-center bg-black">
-              <video src={videoEmpate} autoPlay loop muted playsInline className="h-full w-full object-contain" />
-            </div>
-          )}
-          <p className="mt-8 text-sm font-black uppercase tracking-[0.4em] text-yellow-400">
-            Resultado final
-          </p>
-
-          <h1 className="mt-3 text-6xl font-black uppercase sm:text-8xl">
-            Empate!
-          </h1>
-
-          <p className="mx-auto mt-4 max-w-xl text-lg text-slate-400">
-            As duas equipes terminaram a partida com
-            a mesma pontuação.
-          </p>
-
-          <div className="mx-auto mt-10 grid max-w-2xl grid-cols-2 gap-4">
-            <div className="rounded-2xl border border-slate-800 bg-slate-900 p-6">
-              <p className="text-sm font-bold uppercase tracking-wider text-slate-400">
-                {equipe1}
-              </p>
-
-              <p className="mt-2 text-5xl font-black">
-                {pontos1}
-              </p>
-
-              <p className="mt-1 text-sm text-slate-500">
-                pontos
-              </p>
-            </div>
-
-            <div className="rounded-2xl border border-slate-800 bg-slate-900 p-6">
-              <p className="text-sm font-bold uppercase tracking-wider text-slate-400">
-                {equipe2}
-              </p>
-
-              <p className="mt-2 text-5xl font-black">
-                {pontos2}
-              </p>
-
-              <p className="mt-1 text-sm text-slate-500">
-                pontos
-              </p>
-            </div>
-          </div>
-
-          {onJogarNovamente && (
-            <button
-              type="button"
-              onClick={onJogarNovamente}
-              className="mt-10 inline-flex items-center gap-2 rounded-xl bg-white px-7 py-4 text-sm font-black text-slate-950 transition hover:scale-105 hover:bg-slate-100"
-            >
-              <RotateCcw size={18} />
-              Jogar novamente
-            </button>
-          )}
-        </div>
-      </main>
-    );
-  }
+  const vencedor = pontos1 > pontos2 ? "A" : pontos2 > pontos1 ? "B" : "EMPATE";
+  const equipeVencedora = vencedor === "A" ? equipe1 : vencedor === "B" ? equipe2 : null;
+  const videoVencedor = vencedor === "A" ? videoEquipe1 : vencedor === "B" ? videoEquipe2 : "";
 
   return (
-    <main className="relative flex min-h-screen items-center justify-center bg-slate-950 px-4 py-6 text-white">
-      {/* Efeito de fundo */}
-      <div className="pointer-events-none absolute inset-0">
-        <div className="absolute left-1/2 top-1/2 h-[500px] w-[500px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-yellow-400/10 blur-[120px]" />
-      </div>
+    <main className="flex h-[100dvh] w-full flex-col overflow-hidden bg-slate-950 px-3 py-3 text-white sm:px-6 sm:py-4">
+      <header className="flex shrink-0 items-center justify-center gap-3 pb-2">
+        <Trophy className="text-yellow-400" size={26}/>
+        <p className="text-xs font-black uppercase tracking-[0.35em] text-yellow-400 sm:text-sm">Resultado final</p>
+        <Trophy className="text-yellow-400" size={26}/>
+      </header>
 
-      <div className="relative z-10 w-full text-center">
-        {/* Título */}
-
-        <div className="flex items-center justify-center gap-3">
-          <Trophy
-            size={32}
-            className="text-yellow-400"
-          />
-
-          <p className="text-sm font-black uppercase tracking-[0.4em] text-yellow-400">
-            Resultado final
-          </p>
-
-          <Trophy
-            size={32}
-            className="text-yellow-400"
-          />
-        </div>
-
-        <h1 className="mt-4 text-5xl font-black uppercase sm:text-7xl">
-          {equipeVencedora}
-        </h1>
-
-        <p className="mt-2 text-xl font-bold uppercase tracking-widest text-slate-400 sm:text-2xl">
-          Venceu a partida!
-        </p>
-
-        {/* Vídeo */}
-
-        <div className="mt-6 flex h-[65vh] w-full items-center justify-center bg-black shadow-2xl shadow-black/50">
-          {videoVencedor && (
-            <video
-              key={videoVencedor}
-              src={videoVencedor}
-              autoPlay
-              playsInline
-              muted
-              controls={false}
-              className="h-full w-full object-contain"
-              onEnded={(event) => {
-                const video = event.currentTarget;
-
-                video.currentTime = 0;
-                video.play().catch(() => {});
-              }}
-            />
-          )}
-        </div>
-
-        {/* Placar */}
-
-        <div className="mx-auto mt-8 grid max-w-3xl grid-cols-[1fr_auto_1fr] items-center gap-4">
-          <div
-            className={`rounded-2xl border p-5 ${
-              vencedor === "A"
-                ? "border-yellow-400/50 bg-yellow-400/10"
-                : "border-slate-800 bg-slate-900"
-            }`}
-          >
-            <p className="text-sm font-black uppercase tracking-wider text-slate-400">
-              {equipe1}
-            </p>
-
-            <p className="mt-2 text-5xl font-black">
-              {pontos1}
-            </p>
-
-            {vencedor === "A" && (
-              <p className="mt-2 text-xs font-black uppercase tracking-widest text-yellow-400">
-                Campeã
-              </p>
-            )}
+      <section className="flex min-h-0 flex-1 flex-col items-center justify-center">
+        {vencedor === "EMPATE" ? (
+          <div className="flex w-full flex-1 flex-col items-center justify-center">
+            <h1 className="text-4xl font-black uppercase sm:text-6xl lg:text-7xl">Empate!</h1>
+            <p className="mt-2 text-center text-sm text-slate-400 sm:text-lg">As equipes terminaram com a mesma pontuação.</p>
           </div>
+        ) : (
+          <>
+            <h1 className="shrink-0 max-w-full truncate text-center text-3xl font-black uppercase sm:text-5xl lg:text-6xl">{equipeVencedora}</h1>
+            <p className="mb-3 mt-1 shrink-0 text-sm font-bold uppercase tracking-widest text-slate-400 sm:text-lg">Venceu a partida!</p>
+            <div className="flex min-h-0 w-full flex-1 items-center justify-center overflow-hidden rounded-xl bg-black shadow-2xl">
+              {videoVencedor ? (
+                <video
+                  key={videoVencedor}
+                  src={videoVencedor}
+                  autoPlay
+                  playsInline
+                  muted
+                  controls={false}
+                  className="block max-h-full max-w-full object-contain"
+                  onEnded={(event) => {
+                    const video = event.currentTarget;
+                    video.currentTime = 0;
+                    video.play().catch(() => {});
+                  }}
+                />
+              ) : (
+                <p className="px-4 text-center text-sm text-slate-400">Vídeo de vitória não configurado para esta equipe nesta partida.</p>
+              )}
+            </div>
+          </>
+        )}
+      </section>
 
-          <div className="text-2xl font-black text-slate-600">
-            ×
-          </div>
-
-          <div
-            className={`rounded-2xl border p-5 ${
-              vencedor === "B"
-                ? "border-yellow-400/50 bg-yellow-400/10"
-                : "border-slate-800 bg-slate-900"
-            }`}
-          >
-            <p className="text-sm font-black uppercase tracking-wider text-slate-400">
-              {equipe2}
-            </p>
-
-            <p className="mt-2 text-5xl font-black">
-              {pontos2}
-            </p>
-
-            {vencedor === "B" && (
-              <p className="mt-2 text-xs font-black uppercase tracking-widest text-yellow-400">
-                Campeã
-              </p>
-            )}
-          </div>
+      <footer className="mx-auto mt-3 grid w-full max-w-4xl shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 sm:gap-4">
+        <div className={`rounded-xl border p-3 text-center sm:p-4 ${vencedor === "A" ? "border-yellow-400/60 bg-yellow-400/10" : "border-slate-800 bg-slate-900"}`}>
+          <p className="truncate text-xs font-black uppercase tracking-wider text-slate-400 sm:text-sm">{equipe1}</p>
+          <p className="mt-1 text-3xl font-black sm:text-5xl">{pontos1}</p>
+          {vencedor === "A" && <p className="mt-1 text-[10px] font-black uppercase tracking-widest text-yellow-400">Vencedora</p>}
         </div>
-
-
-        <p className="mt-6 text-xs font-bold uppercase tracking-[0.25em] text-slate-700">
-          Decatlo • Resultado final
-        </p>
-      </div>
+        <span className="text-lg font-black text-slate-600 sm:text-2xl">×</span>
+        <div className={`rounded-xl border p-3 text-center sm:p-4 ${vencedor === "B" ? "border-yellow-400/60 bg-yellow-400/10" : "border-slate-800 bg-slate-900"}`}>
+          <p className="truncate text-xs font-black uppercase tracking-wider text-slate-400 sm:text-sm">{equipe2}</p>
+          <p className="mt-1 text-3xl font-black sm:text-5xl">{pontos2}</p>
+          {vencedor === "B" && <p className="mt-1 text-[10px] font-black uppercase tracking-widest text-yellow-400">Vencedora</p>}
+        </div>
+      </footer>
     </main>
   );
 }

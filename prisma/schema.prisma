@@ -86,6 +86,7 @@ model Partida {
   equipe1               String
   equipe2               String
   status                String
+  inicioRegistrado      Boolean  @default(false)
   perguntas             Int
   perguntaAtual         Int      @default(0)
   pontuacaoEquipeA      Float    @default(0)
@@ -100,6 +101,8 @@ model Partida {
   cicloEncerrado        Boolean  @default(false)
   tempoRestante         Int      @default(30)
   cronometroFimEm      DateTime?
+  videoVitoriaEquipe1  String?
+  videoVitoriaEquipe2  String?
   respostaVisivel       Boolean  @default(false)
   resultadoPergunta     String?
   data                  DateTime
@@ -179,8 +182,6 @@ model Campeonato {
   status                String     @default("planejado")
   quantidadeEquipes     Int        @default(0)
   formato               String     @default("eliminatoria")
-  videoConfronto        String?
-  videoEmpate           String?
   criadoEm              DateTime   @default(now())
   atualizadoEm          DateTime   @updatedAt
   equipes               Equipe[]
@@ -199,7 +200,6 @@ model Equipe {
   cor                   String?
   logo                  String?
   videoMascote          String?
-  videoVitoria          String?
   posicao                Int?
   campeonato             Campeonato @relation(fields: [campeonatoId], references: [id], onDelete: Cascade)
   confrontosComoEquipe1 Confronto[] @relation("ConfrontoEquipe1")

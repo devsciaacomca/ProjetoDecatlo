@@ -7,6 +7,7 @@ import {
   successResponse,
 } from "@/lib/api-response";
 import { registrarAuditoria } from "@/lib/auditoria";
+import { finalizarPartidaEAvancar } from "@/lib/partidas/finalizar-partida";
 
 type RouteContext = {
   params: Promise<{
@@ -24,7 +25,7 @@ type EstadoRecebido = {
     equipe2: number;
   };
 
-  equipeDaVez: "A" | "B";
+  equipeDaVez: "A" | "B" | null;
 
   tempoRestante: number;
 
@@ -33,6 +34,9 @@ type EstadoRecebido = {
   respostaVisivel: boolean;
 
   resultado: "correta" | "incorreta" | null;
+  tentativa?: 1 | 2;
+  cicloEncerrado?: boolean;
+  tela?: "aguardando_inicio" | "confronto" | "pergunta";
 };
 
 function statusBanco(status: EstadoRecebido["status"]) {
@@ -107,36 +111,46 @@ export async function PATCH(request: NextRequest, { params }: RouteContext) {
     }
 
     const novoStatus = statusBanco(body.status);
+    // O banco exige uma string; "nenhuma" representa estados sem equipe ativa.
+    const equipeDaVezBanco = body.equipeDaVez ?? "nenhuma";
+    const inicioRegistrado = novoStatus === "em_andamento"
+      ? await prisma.partida.updateMany({
+          where: { id, inicioRegistrado: false },
+          data: { inicioRegistrado: true },
+        })
+      : { count: 0 };
 
-    const houveMudancaStatus = partida.status !== novoStatus;
+    const dadosEstado = {
+      perguntaAtual: body.perguntaAtual,
+      pontuacaoEquipeA: body.pontos.equipe1,
+      pontuacaoEquipeB: body.pontos.equipe2,
+      equipeDaVez: equipeDaVezBanco,
+      tempoRestante: body.tempoRestante,
+      cronometroFimEm: body.cronometroFimEm
+        ? new Date(body.cronometroFimEm)
+        : null,
+      respostaVisivel: Boolean(body.respostaVisivel),
+      resultadoPergunta: body.resultado,
+      faseTela: body.tela ?? "confronto",
+      tentativaAtual: body.tentativa ?? 1,
+      cicloEncerrado: body.cicloEncerrado ?? false,
+    };
 
-    const atualizada = await prisma.partida.update({
-      where: {
-        id,
-      },
+    let atualizada;
+    let foiFinalizadaAgora = false;
+    if (novoStatus === "finalizada") {
+      await prisma.partida.update({ where: { id }, data: dadosEstado });
+      const finalizacao = await finalizarPartidaEAvancar(id, body.pontos.equipe1, body.pontos.equipe2);
+      atualizada = finalizacao?.partida;
+      foiFinalizadaAgora = Boolean(finalizacao?.foiFinalizadaAgora);
+    } else {
+      atualizada = await prisma.partida.update({
+        where: { id },
+        data: { ...dadosEstado, status: novoStatus },
+      });
+    }
 
-      data: {
-        status: novoStatus,
-
-        perguntaAtual: body.perguntaAtual,
-
-        pontuacaoEquipeA: body.pontos.equipe1,
-
-        pontuacaoEquipeB: body.pontos.equipe2,
-
-        equipeDaVez: body.equipeDaVez,
-
-        tempoRestante: body.tempoRestante,
-
-        cronometroFimEm: body.cronometroFimEm
-          ? new Date(body.cronometroFimEm)
-          : null,
-
-        respostaVisivel: Boolean(body.respostaVisivel),
-
-        resultadoPergunta: body.resultado,
-      },
-    });
+    if (!atualizada) return errorResponse("Não foi possível finalizar a partida.", 404);
 
     if (body.resultado) {
       const partidaPergunta = await prisma.partidaPergunta.findUnique({
@@ -158,15 +172,15 @@ export async function PATCH(request: NextRequest, { params }: RouteContext) {
           },
           update: {
             resultado: body.resultado,
-            equipe: body.equipeDaVez,
-            pontos: body.resultado === "correta" ? 1 : 0,
+            equipe: equipeDaVezBanco,
+            pontos: body.resultado === "correta" ? (body.tentativa === 2 ? 0.5 : 1) : 0,
           },
           create: {
             partidaId: id,
             perguntaId: partidaPergunta.perguntaId,
-            equipe: body.equipeDaVez,
+            equipe: equipeDaVezBanco,
             resultado: body.resultado,
-            pontos: body.resultado === "correta" ? 1 : 0,
+            pontos: body.resultado === "correta" ? (body.tentativa === 2 ? 0.5 : 1) : 0,
           },
         });
       }
@@ -178,10 +192,20 @@ export async function PATCH(request: NextRequest, { params }: RouteContext) {
      * Não registramos cada atualização do cronômetro.
      */
 
-    // A auditoria registra apenas a finalização da partida.
-    // Inícios e pausas são eventos operacionais frequentes e não precisam
-    // gerar entradas repetidas no histórico.
-    if (houveMudancaStatus && novoStatus === "finalizada") {
+    // Registra somente o primeiro início efetivo e a primeira finalização.
+    // Retomar uma partida pausada não gera um novo evento de início.
+    if (inicioRegistrado.count > 0) {
+      await registrarAuditoria({
+        session,
+        acao: "INICIO_PARTIDA",
+        entidade: "Partida",
+        entidadeId: partida.id,
+        descricao: `Iniciou a partida "${partida.nome}".`,
+        detalhes: { statusAnterior: partida.status, novoStatus },
+      });
+    }
+
+    if (foiFinalizadaAgora) {
       await registrarAuditoria({
         session,
         acao: "FINALIZACAO_PARTIDA",

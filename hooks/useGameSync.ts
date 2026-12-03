@@ -46,6 +46,10 @@ export type GameAction =
       equipeDaVez: "A" | "B";
     }
   | {
+      type: "LIBERAR_REPLICA";
+      equipeDaVez: "A" | "B";
+    }
+  | {
       type: "SELECIONAR_RESPOSTA";
       resposta: string;
       equipe: "A" | "B";
@@ -53,6 +57,7 @@ export type GameAction =
   | {
       type: "AVALIAR_RESPOSTA";
       resultado: "correta" | "incorreta";
+      mostrarGabarito: boolean;
       pontos: EstadoJogo["pontos"];
       proximaEquipe: "A" | "B" | null;
       tentativa: 1 | 2;

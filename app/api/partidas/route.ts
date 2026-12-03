@@ -83,7 +83,11 @@ export async function POST(request: NextRequest) {
     const confrontoId = body.confrontoId ? Number(body.confrontoId) : null;
     const equipe1Id = body.equipe1Id ? Number(body.equipe1Id) : null;
     const equipe2Id = body.equipe2Id ? Number(body.equipe2Id) : null;
-    const perguntaIds = Array.isArray(body.perguntaIds) ? body.perguntaIds.map(Number).filter(Number.isInteger) : [];
+    const perguntaIds: number[] = Array.isArray(body.perguntaIds)
+      ? body.perguntaIds
+          .map((valor: unknown) => Number(valor))
+          .filter((valor: number) => Number.isInteger(valor))
+      : [];
     const assuntos = Array.isArray(body.assuntos)
       ? body.assuntos.filter(
           (item: unknown): item is string => typeof item === "string",
@@ -150,23 +154,35 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    const selecionadasBase = perguntaIds.length > 0
-      ? perguntasDisponiveis.filter((pergunta) => perguntaIds.includes(pergunta.id))
-      : perguntasDisponiveis;
-    const quantidadeSolicitada = embaralharPerguntas ? totalPerguntas : selecionadasBase.length;
-    if (selecionadasBase.length < 1 || (embaralharPerguntas && selecionadasBase.length < totalPerguntas)) {
+    const idsUnicos: number[] = Array.from(new Set<number>(perguntaIds));
+    const mapaDisponiveis = new Map(perguntasDisponiveis.map((pergunta) => [pergunta.id, pergunta]));
+    const selecionadasBase = idsUnicos
+      .map((id) => mapaDisponiveis.get(id))
+      .filter((pergunta): pergunta is { id: number } => Boolean(pergunta));
+
+    if (selecionadasBase.length < 1) {
+      return errorResponse("Selecione perguntas do banco para compor a partida.", 400);
+    }
+    if (embaralharPerguntas && selecionadasBase.length < totalPerguntas) {
       return errorResponse(
-        `Não existem perguntas suficientes para esta configuração. Disponíveis: ${perguntasDisponiveis.length}. Necessárias: ${totalPerguntas}.`,
+        `A lista de candidatas precisa ter pelo menos ${totalPerguntas} perguntas. Selecionadas: ${selecionadasBase.length}.`,
+        400,
+      );
+    }
+    if (!embaralharPerguntas && selecionadasBase.length !== totalPerguntas) {
+      return errorResponse(
+        `A seleção manual deve conter exatamente ${totalPerguntas} perguntas. Selecionadas: ${selecionadasBase.length}.`,
         400,
       );
     }
 
-    const selecionadas = (embaralharPerguntas ? embaralhar(selecionadasBase).slice(0, totalPerguntas) : selecionadasBase)
-      .slice(0, quantidadeSolicitada)
-      .map((pergunta, index) => ({
-        perguntaId: pergunta.id,
-        ordem: index + 1,
-      }));
+    const selecionadas = (embaralharPerguntas
+      ? embaralhar(selecionadasBase).slice(0, totalPerguntas)
+      : selecionadasBase
+    ).map((pergunta, index) => ({
+      perguntaId: pergunta.id,
+      ordem: index + 1,
+    }));
 
     const novaPartida = await prisma.partida.create({
       data: {

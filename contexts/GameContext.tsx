@@ -31,6 +31,8 @@ type PartidaBanco = {
   mostrarExplicacao: boolean;
   permitirPular: boolean;
   equipeDaVez: string | null;
+  videoVitoriaEquipe1?: string | null;
+  videoVitoriaEquipe2?: string | null;
   campeonatoId?: number | null;
   confrontoId?: number | null;
   faseTela?: "aguardando_inicio" | "confronto" | "pergunta";
@@ -39,9 +41,9 @@ type PartidaBanco = {
   tempoRestante: number;
   respostaVisivel: boolean;
   resultadoPergunta: string | null;
-  campeonato?: { videoConfronto: string | null; videoEmpate: string | null } | null;
-  equipe1Cadastro?: { videoMascote: string | null; videoVitoria: string | null } | null;
-  equipe2Cadastro?: { videoMascote: string | null; videoVitoria: string | null } | null;
+  campeonato?: { id: number; nome: string } | null;
+  equipe1Cadastro?: { videoMascote: string | null } | null;
+  equipe2Cadastro?: { videoMascote: string | null } | null;
   /** * O Prisma retorna Date. * A API JSON normalmente entrega string. */ cronometroFimEm:
     | string
     | Date
@@ -183,6 +185,16 @@ function aplicarAcao(estado: EstadoJogo, action: GameAction): EstadoJogo {
     case "TROCAR_EQUIPE":
     case "DEFINIR_EQUIPE":
       return { ...estado, equipeDaVez: action.equipeDaVez };
+    case "LIBERAR_REPLICA":
+      return {
+        ...estado,
+        equipeDaVez: action.equipeDaVez,
+        tentativa: 2,
+        cicloEncerrado: false,
+        respostaSelecionada: null,
+        equipeQueRespondeu: estado.equipeQueRespondeu,
+        status: "pausada",
+      };
     case "REGISTRAR_APERTO":
       if (estado.tela !== "confronto" || estado.cicloEncerrado || estado.equipeDaVez) return estado;
       return { ...estado, equipeDaVez: action.equipe };
@@ -204,11 +216,13 @@ function aplicarAcao(estado: EstadoJogo, action: GameAction): EstadoJogo {
         pontos: action.pontos,
         resultado: action.resultado,
 
-        // Só revela o gabarito quando o controlador mandar.
-        respostaVisivel: false,
+        // O gabarito aparece imediatamente quando alguém acerta ou
+        // quando a segunda tentativa também termina incorreta.
+        respostaVisivel: action.mostrarGabarito,
 
-        // Se errou, a próxima equipe assume.
-        equipeDaVez: action.proximaEquipe ?? action.equipeRespondente,
+        // Na primeira falha, mantém a equipe visível durante a animação.
+        // LIBERAR_REPLICA troca a vez após o intervalo de transição.
+        equipeDaVez: action.equipeRespondente,
         tentativa: action.tentativa,
         cicloEncerrado: action.cicloEncerrado,
         respostaSelecionada: null,
@@ -352,6 +366,29 @@ export function GameProvider({ children, partidaId, role }: GameProviderProps) {
     },
     [role, persistirEstado, enviarAcao],
   );
+  const liberarReplicaAposErro = useCallback(
+    (equipeDaVez: EquipeDaVez, perguntaDaTransicao: number) => {
+      const action: GameAction = { type: "LIBERAR_REPLICA", equipeDaVez };
+      setEstado((atual) => {
+        if (
+          !atual ||
+          atual.perguntaAtual !== perguntaDaTransicao ||
+          atual.status === "finalizada" ||
+          atual.resultado !== "incorreta" ||
+          atual.tentativa !== 2 ||
+          !atual.cicloEncerrado
+        ) {
+          return atual;
+        }
+        const novoEstado = aplicarAcao(atual, action);
+        void persistirEstado(novoEstado);
+        enviarAcao(action);
+        return novoEstado;
+      });
+    },
+    [persistirEstado, enviarAcao],
+  );
+
   /** * Cronômetro. */
   const statusCronometro = estado?.status;
   const cronometroFimEm = estado?.cronometroFimEm;
@@ -494,15 +531,23 @@ export function GameProvider({ children, partidaId, role }: GameProviderProps) {
       const errouPrimeira = resultado === "incorreta" && estadoSeguro.tentativa === 1;
       const proximaEquipe = errouPrimeira ? (estadoSeguro.equipeDaVez === "A" ? "B" : "A") : null;
       const tentativa: 1 | 2 = errouPrimeira ? 2 : estadoSeguro.tentativa;
-      const cicloEncerrado = resultado === "correta" || !errouPrimeira;
+      // Bloqueia nova avaliação enquanto a animação de erro é exibida.
+      const cicloEncerrado = true;
+      const mostrarGabarito = resultado === "correta" || !errouPrimeira;
       executarAcao({
-        type: "AVALIAR_RESPOSTA", resultado, pontos, proximaEquipe,
+        type: "AVALIAR_RESPOSTA", resultado, mostrarGabarito, pontos, proximaEquipe,
         tentativa, cicloEncerrado, equipeRespondente: estadoSeguro.equipeDaVez,
         tempoRestante: partida?.tempoResposta ?? 30,
         cronometroFimEm: null,
       });
+      if (errouPrimeira && proximaEquipe) {
+        const perguntaDaTransicao = estadoSeguro.perguntaAtual;
+        window.setTimeout(() => {
+          liberarReplicaAposErro(proximaEquipe, perguntaDaTransicao);
+        }, 3500);
+      }
     },
-    [estadoSeguro.pontos, estadoSeguro.equipeDaVez, estadoSeguro.tentativa, estadoSeguro.cicloEncerrado, executarAcao, partida?.tempoResposta],
+    [estadoSeguro.pontos, estadoSeguro.equipeDaVez, estadoSeguro.tentativa, estadoSeguro.cicloEncerrado, estadoSeguro.perguntaAtual, executarAcao, liberarReplicaAposErro, partida?.tempoResposta],
   );
   const adicionarPonto = useCallback(
     (equipe: EquipeDaVez, quantidade = 1) => {

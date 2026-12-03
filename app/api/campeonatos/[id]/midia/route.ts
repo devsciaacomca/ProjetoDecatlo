@@ -1,31 +1,13 @@
-import { NextRequest } from "next/server";
-import { mkdir, writeFile } from "node:fs/promises";
-import path from "node:path";
-import { randomUUID } from "node:crypto";
-import { auth } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
-import { commonErrors, errorResponse, successResponse } from "@/lib/api-response";
-export const runtime = "nodejs";
-type Ctx = { params: Promise<{ id: string }> };
-const MAX_BYTES = 500 * 1024 * 1024;
-export async function POST(request: NextRequest, { params }: Ctx) {
-  try {
-    const session = await auth(); if (!session?.user) return commonErrors.unauthorized();
-    const { id } = await params; const campeonatoId = Number(id);
-    const campeonato = await prisma.campeonato.findUnique({ where: { id: campeonatoId } });
-    if (!campeonato) return errorResponse("Campeonato não encontrado.", 404);
-    const form = await request.formData(); const tipo = String(form.get("tipo") ?? ""); const file = form.get("arquivo");
-    if (!(file instanceof File)) return errorResponse("Selecione um arquivo de vídeo.", 400);
-    if (!file.size || file.size > MAX_BYTES) return errorResponse("O vídeo deve ter até 500 MB.", 400);
-    const ext = path.extname(file.name).toLowerCase();
-    if (![".mp4", ".webm", ".mov", ".m4v"].includes(ext)) return errorResponse("Formato inválido. Envie MP4, WebM ou MOV.", 400);
-    if (!["confronto", "empate"].includes(tipo)) return errorResponse("Tipo de vídeo inválido.", 400);
-    const dir = path.join(process.cwd(), "public", "media", "campeonatos", String(campeonatoId));
-    await mkdir(dir, { recursive: true });
-    const filename = `${tipo}-${randomUUID()}${ext}`;
-    await writeFile(path.join(dir, filename), Buffer.from(await file.arrayBuffer()));
-    const publicPath = `/media/campeonatos/${campeonatoId}/${filename}`;
-    const atualizado = await prisma.campeonato.update({ where: { id: campeonatoId }, data: tipo === "confronto" ? { videoConfronto: publicPath } : { videoEmpate: publicPath } });
-    return successResponse({ path: publicPath, campeonato: atualizado }, "Vídeo enviado e salvo na máquina da aplicação.");
-  } catch (error) { console.error("Erro no upload do vídeo do campeonato:", error); return commonErrors.internalServerError(); }
+import { errorResponse } from "@/lib/api-response";
+
+/**
+ * Endpoint descontinuado.
+ * Os vídeos gerais de confronto e empate foram removidos do modelo de campeonato.
+ * Os vídeos de vitória agora são enviados diretamente na configuração da partida.
+ */
+export async function POST() {
+  return errorResponse(
+    "O envio de vídeos gerais do campeonato foi descontinuado. Configure os vídeos de vitória na própria partida.",
+    410,
+  );
 }

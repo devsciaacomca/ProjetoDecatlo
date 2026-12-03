@@ -7,11 +7,24 @@ export async function GET(_request: NextRequest, { params }: Ctx) {
   try {
     const session = await auth(); if (!session?.user) return commonErrors.unauthorized();
     const { id } = await params;
-    const campeonato = await prisma.campeonato.findUnique({ where: { id: Number(id) }, include: {
-      equipes: { orderBy: { posicao: "asc" } },
-      confrontos: { include: { equipe1: true, equipe2: true, vencedor: true, partida: true }, orderBy: { id: "asc" } },
-      partidas: { orderBy: { data: "desc" } },
-    } });
+    const secao = _request.nextUrl.searchParams.get("secao");
+    const where = { id: Number(id) };
+    const campeonato = secao === "resumo"
+      ? await prisma.campeonato.findUnique({ where })
+      : secao === "equipes"
+        ? await prisma.campeonato.findUnique({ where, include: { equipes: { orderBy: { posicao: "asc" } } } })
+        : secao === "chaveamento"
+          ? await prisma.campeonato.findUnique({ where, include: {
+              equipes: { orderBy: { posicao: "asc" } },
+              confrontos: { include: { equipe1: true, equipe2: true, vencedor: true, partida: true }, orderBy: { id: "asc" } },
+            } })
+          : secao === "partidas"
+            ? await prisma.campeonato.findUnique({ where, include: { partidas: { orderBy: { data: "desc" } } } })
+            : await prisma.campeonato.findUnique({ where, include: {
+                equipes: { orderBy: { posicao: "asc" } },
+                confrontos: { include: { equipe1: true, equipe2: true, vencedor: true, partida: true }, orderBy: { id: "asc" } },
+                partidas: { orderBy: { data: "desc" } },
+              } });
     if (!campeonato) return errorResponse("Campeonato não encontrado.", 404);
     return successResponse(campeonato, "Campeonato carregado.");
   } catch (error) { console.error(error); return commonErrors.internalServerError(); }

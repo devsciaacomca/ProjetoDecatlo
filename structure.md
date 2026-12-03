@@ -97,7 +97,8 @@ prisma/
   schema.prisma               # Modelo atual do banco
   seed.ts                     # Roles, permissões e administrador inicial
 public/
-  media/campeonatos/          # Vídeos enviados para campeonatos e equipes
+  media/campeonatos/          # Vídeos dos mascotes por campeonato/equipe
+  media/partidas/             # Vídeos de vitória específicos de cada partida
   modelos/                    # Arquivos-modelo, incluindo CSV de perguntas
   videos/                     # Mídias padrão/legadas usadas como fallback
 server.js                     # Servidor HTTP customizado Next.js + Socket.IO
@@ -141,8 +142,8 @@ ecosystem.config.js          # Configuração PM2
 | `/api/campeonatos/[id]` | GET, PATCH | Consultar e atualizar campeonato |
 | `/api/campeonatos/[id]/equipes` | POST, PATCH | Criar/atualizar equipes |
 | `/api/campeonatos/[id]/chaveamento` | POST, PATCH | Gerar e editar confrontos/resultados |
-| `/api/campeonatos/[id]/midia` | POST | Upload de vídeo de confronto/empate |
-| `/api/campeonatos/[id]/equipes/[equipeId]/midia` | POST | Upload de vídeo de mascote/vitória |
+| `/api/partidas/[id]/midia` | POST | Upload dos vídeos de vitória de cada equipe na partida |
+| `/api/campeonatos/[id]/equipes/[equipeId]/midia` | POST | Upload somente do vídeo do mascote |
 | `/api/partidas` | GET, POST | Listar e criar partidas |
 | `/api/partidas/[id]` | GET | Consultar partida e dados relacionados |
 | `/api/partidas/[id]/estado` | PATCH | Persistir estado e pontuação da partida |
@@ -176,8 +177,8 @@ O schema oficial está em `prisma/schema.prisma`. O banco é PostgreSQL e o clie
 - `PartidaPergunta`: perguntas selecionadas para uma partida e sua ordem.
 - `PartidaResposta`: resultado e pontos de cada resposta registrada.
 - `AuditLog`: histórico de ações relevantes.
-- `Campeonato`: dados gerais, formato, status e vídeos de confronto/empate.
-- `Equipe`: equipes do campeonato, posição, cor, logo e vídeos de mascote/vitória.
+- `Campeonato`: dados gerais, formato e status; não armazena vídeos gerais.
+- `Equipe`: equipes do campeonato, posição, cor, logo e vídeo do mascote.
 - `Confronto`: fase, ordem, equipes, vencedor e ligação para o próximo confronto.
 
 ### Relacionamentos importantes
@@ -245,13 +246,13 @@ Fluxo esperado no código atual:
 
 1. A partida inicia na tela `aguardando_inicio`.
 2. O início muda o status para `em_andamento` e avança de `aguardando_inicio` para `confronto`.
-3. A tela de confronto mostra o vídeo de confronto do campeonato, quando configurado; sem esse vídeo, apresenta os mascotes das equipes.
+3. A tela de confronto apresenta os vídeos individuais dos mascotes das duas equipes.
 4. A primeira mensagem visual `AGUARDANDO INÍCIO` é exibida somente na fase `aguardando_inicio`.
 5. No confronto, o controlador define/recebe a equipe da vez.
 6. `MOSTRAR_PERGUNTA` muda a tela para `pergunta` quando existe equipe da vez e o ciclo não foi encerrado.
 7. A pergunta e o estado são sincronizados com o telão.
 8. Ao avançar para a pergunta seguinte/anterior, o estado volta para `confronto`, zera tentativa e dados de resposta do ciclo, e pausa o status para o apresentador iniciar a próxima etapa.
-9. A partida finalizada mostra `TelaFinal` e os vídeos de vitória das equipes ou o vídeo de empate do campeonato, conforme o resultado/componente.
+9. A partida finalizada mostra `TelaFinal` e utiliza o vídeo de vitória configurado para cada lado da partida; em empate, exibe o placar sem vídeo geral.
 
 Não remover as fases intermediárias nem voltar a exibir `AGUARDANDO INÍCIO` em todos os ciclos.
 
@@ -269,7 +270,7 @@ A implementação de `avaliarResposta` em `contexts/GameContext.tsx` determina:
 - A pontuação é decimal e não pode ser convertida para inteiro.
 - `tentativa` só aceita 1 ou 2 no estado de jogo.
 - `cicloEncerrado` impede uma nova avaliação para o mesmo ciclo.
-- A resposta/gabarito só deve aparecer quando o controlador acionar `mostrarResposta`; avaliar não deve revelar automaticamente o gabarito.
+- O gabarito aparece automaticamente após acerto em qualquer tentativa e após erro na réplica; a apresentação é neutra e não sugere acerto.
 - Perguntas abertas são avaliadas pelo controlador como correta/incorreta, seguindo a mesma regra de pontuação e réplica.
 - A tela pública não deve exibir rótulos desnecessários de tipo de pergunta, como “Pergunta aberta”, conforme requisito visual estabelecido.
 
@@ -306,10 +307,10 @@ O `server.js` possui uma ponte Socket.IO para dispositivos externos:
 - `components/telao/Mascote.tsx` exibe vídeo, nome, pontuação e destaque da equipe ativa.
 - A borda da equipe ativa é aplicada ao contêiner que envolve diretamente o vídeo.
 - O indicador “Vez da equipe” deve ficar integrado à borda da imagem/moldura do mascote, não posicionado longe dela na div externa. Ajustes visuais devem respeitar a proporção original do vídeo e não criar faixas/fundos internos artificiais.
-- Em tela de confronto, usar `videoConfronto` do campeonato quando existir; caso contrário, mostrar os vídeos individuais dos mascotes.
-- Na tela final, os vídeos de vitória da equipe e o vídeo de empate do campeonato são fornecidos ao componente `TelaFinal`.
-- Os caminhos dos vídeos são strings públicas gravadas no banco, por exemplo `/media/campeonatos/...`.
-- Uploads são gravados no disco da aplicação em `public/media/campeonatos/...`; não são armazenados como blob no PostgreSQL.
+- Em tela de confronto, mostrar os vídeos individuais dos mascotes; não existe vídeo geral de confronto.
+- Na tela final, `Partida.videoVitoriaEquipe1` e `Partida.videoVitoriaEquipe2` são fornecidos ao componente `TelaFinal`; não existe vídeo geral de empate.
+- Os caminhos dos vídeos são strings públicas gravadas no banco, em `/media/campeonatos/...` para mascotes e `/media/partidas/...` para vídeos de vitória.
+- Uploads são gravados no disco da aplicação em `public/media/campeonatos/...` (mascotes) e `public/media/partidas/...` (vitórias); não são armazenados como blob no PostgreSQL.
 - O upload atual aceita `.mp4`, `.webm`, `.mov` e `.m4v`, com limite de 500 MB por arquivo.
 - Não apagar vídeos antigos automaticamente ao substituir um caminho no banco sem uma política explícita de retenção/limpeza.
 
@@ -474,17 +475,17 @@ Após mudanças em jogo, testar pelo menos:
 - [ ] Chaveamento não é duplicado ao tentar gerar novamente.
 - [ ] Vencedor avança para o slot correto do próximo confronto.
 - [ ] Partida vinculada ao confronto mantém equipes e campeonato coerentes.
-- [ ] Upload e reprodução de vídeo de confronto, empate, mascote e vitória.
+- [ ] Upload e reprodução de vídeo de mascote por equipe e vídeos de vitória por partida.
 - [ ] Os arquivos em `public/media` continuam disponíveis após reiniciar o servidor.
 - [ ] Telão e controle entram na sala da mesma partida e sincronizam estado inicial e ações.
 - [ ] Pausar e retomar mantém pergunta, placar e tempo restante.
 - [ ] Primeira resposta correta vale 1 ponto.
 - [ ] Erro na primeira tentativa libera réplica para a outra equipe.
 - [ ] Réplica correta vale 0,5 ponto; réplica incorreta encerra o ciclo sem ponto.
-- [ ] Gabarito só aparece quando solicitado pelo controlador.
+- [ ] Gabarito aparece automaticamente após acerto ou após erro na segunda tentativa; pode também ser controlado manualmente.
 - [ ] Botoeira aceita apenas o primeiro acionamento válido da rodada e libera na próxima pergunta/reset/início.
 - [ ] Permissões são verificadas no servidor e a interface não oferece acesso indevido.
-- [ ] Auditoria não gera registros de início/pausa, mas mantém finalização.
+- [ ] Auditoria registra somente o primeiro início e a primeira finalização; não registra pausas nem retomadas.
 - [ ] Importação CSV lida com delimitador, aspas, alternativas e gabarito corretamente.
 - [ ] Impressões continuam legíveis.
 
@@ -496,7 +497,7 @@ Estes pontos são alertas de manutenção identificados ao inspecionar o reposit
 2. **Persistência parcial do estado (verificar antes de alterar):** o `GameContext` envia `tela`, `tentativa` e `cicloEncerrado`, mas a implementação atual de `app/api/partidas/[id]/estado/route.ts` não grava esses três valores em `faseTela`, `tentativaAtual` e `cicloEncerrado`. O schema possui as colunas, porém o PATCH não as atualiza atualmente. Portanto, não presumir que esses detalhes sobrevivem a recarga/reconexão apenas porque existem no schema; qualquer correção deve atualizar contrato, validação, persistência e reconstrução do estado em conjunto.
 3. **Histórico de respostas e réplica:** `PartidaResposta` tem unicidade por `partidaId + perguntaId`, e o PATCH atual faz upsert por essa chave. Além disso, esse upsert grava `pontos` como `1` para qualquer resultado correto e `0` para incorreto, sem refletir o valor de réplica de `0,5` calculado no `GameContext`. A pontuação principal da partida aceita `Float`, mas o histórico por pergunta precisa ser revisto antes de ser tratado como registro fiel das duas tentativas. Não modificar essa estrutura sem decidir como registrar a primeira tentativa e a réplica separadamente.
 4. **Botoeira em memória:** `buttonRoundLocked` e `buttonDevices` vivem no processo Node; reinício do processo limpa esses mapas. Manter uma única instância PM2 enquanto não houver armazenamento/adapter compartilhado.
-5. **Endpoint de finalização:** existe `/api/partidas/[id]/finalizar` além do fluxo `/estado`; conferir autenticação, autorização, consistência decimal e auditoria antes de reutilizá-lo ou ampliá-lo.
+5. **Endpoint de finalização:** `/api/partidas/[id]/finalizar` e `/api/partidas/[id]/estado` utilizam o helper `lib/partidas/finalizar-partida.ts` para finalizar e avançar o vencedor no chaveamento.
 6. **Permissões das APIs de campeonato:** confirmar autorização granular nas rotas antes de expor novas operações administrativas.
 7. **Uploads:** os endpoints gravam arquivo local e atualizam o caminho no banco; em ambiente com mais de uma máquina/contêiner ou filesystem efêmero, os vídeos não serão compartilhados automaticamente. Para implantação atual no Ubuntu, preservar armazenamento local persistente.
 8. **Chaveamento:** a lógica automática tem limite de 32 equipes e regras específicas para folgas/preliminares. Não substituir por um gerador genérico sem cobrir quantidades irregulares e avanço de vencedores.
@@ -518,3 +519,76 @@ Ao implementar uma funcionalidade relevante:
 ---
 
 **Regra de ouro:** evoluir o Decatlo sem apagar o que já funciona. Antes de substituir uma parte, entenda como ela se conecta ao restante do sistema e preserve os comportamentos existentes que não fazem parte do escopo solicitado.
+
+
+# Atualização funcional — 03 de dezembro de 2026
+
+Esta seção complementa e, quando houver conflito, substitui as descrições anteriores sobre vídeos, campeonatos, criação de partidas, pontuação, chaveamento e auditoria.
+
+## Vídeos
+
+- O cadastro de uma equipe no campeonato guarda somente `Equipe.videoMascote`.
+- Foram removidos do modelo `Equipe` o campo `videoVitoria` e do modelo `Campeonato` os campos `videoConfronto` e `videoEmpate`.
+- Os vídeos de vitória pertencem à partida: `Partida.videoVitoriaEquipe1` e `Partida.videoVitoriaEquipe2`.
+- A configuração dos dois vídeos ocorre na página de detalhes da própria partida, em “Vídeos de vitória desta partida”.
+- Upload: `POST /api/partidas/[id]/midia`, com `tipo=vitoriaEquipe1` ou `tipo=vitoriaEquipe2` e o arquivo em `arquivo`.
+- Os vídeos são armazenados em `public/media/partidas/<partidaId>/`. O banco guarda somente o caminho público.
+- O telão usa o vídeo de vitória da partida correspondente ao lado vencedor. Se não houver vídeo, exibe um aviso. Empate não utiliza vídeo geral.
+
+## Campeonatos e chaveamento
+
+- As áreas de dados, equipes, chaveamento e partidas da página de campeonato são seções recolhidas por padrão. O conteúdo de cada seção é buscado sob demanda com `GET /api/campeonatos/[id]?secao=resumo|equipes|chaveamento|partidas`.
+- O chaveamento automático embaralha aleatoriamente as equipes antes de distribuir os confrontos e as folgas.
+- O avanço de vencedores ocorre no backend quando a partida vinculada é finalizada. O vencedor é inserido no slot configurado em `Confronto.proximoConfrontoId` e `Confronto.slotProximo`.
+- Empates deixam o confronto em `empate`; o administrador pode escolher manualmente qual equipe avança.
+- É possível criar confrontos de `fase=repescagem` com duas equipes que perderam confrontos finalizados e vincular o vencedor a um slot vazio de outro confronto. A repescagem não finaliza o campeonato por si só.
+- O endpoint `POST /api/campeonatos/[id]/chaveamento` recebe `tipo=repescagem`, `equipe1Id`, `equipe2Id`, `proximoConfrontoId` e `slotProximo` (`A` ou `B`).
+
+## Criação de partida e seleção de perguntas
+
+- A criação é um fluxo sequencial de três etapas: informações gerais, banco de perguntas, revisão/criação.
+- A quantidade de perguntas da partida é sempre definida separadamente da quantidade de candidatas selecionadas.
+- Em modo manual, o usuário precisa selecionar exatamente a quantidade configurada. A ordem de seleção é preservada.
+- Em modo embaralhado, o usuário seleciona um conjunto de candidatas; o servidor sorteia a quantidade configurada dentre esse conjunto.
+- A lista de candidatas pode ser pesquisada por termo, filtrada por assunto e navegada por paginação. Há ações para selecionar todos os resultados filtrados, desmarcar todas as selecionadas ou desmarcar as perguntas da página.
+- `POST /api/partidas` recebe `perguntaIds` com a lista de candidatas/selecionadas. O backend valida quantidade e pertencimento aos assuntos e tipo escolhidos.
+
+## Respostas e telão
+
+- Uma resposta correta revela imediatamente o gabarito, tanto na primeira tentativa quanto na réplica.
+- Se a primeira equipe errar, a animação e a indicação de erro permanecem visíveis durante a transição; a réplica é liberada após aproximadamente 3,5 segundos.
+- Se a segunda equipe errar, o gabarito também é revelado, com apresentação neutra (“Gabarito”), sem aparência de que houve acerto.
+- O GIF usa uma chave única por pergunta/equipe/tentativa, cache-busting e temporização baseada no carregamento para evitar perder a animação.
+- A tela final usa a altura disponível do viewport, não deve exigir rolagem e mantém vídeo, resultado e placar dentro da página.
+
+## Finalização e auditoria
+
+- A finalização da partida atualiza o status da partida e o confronto vinculado, calcula o vencedor pelo placar e avança a equipe vencedora ao próximo slot.
+- Todos os caminhos de encerramento do controle devem chegar ao mesmo endpoint de estado: botão Finalizar, avanço após a última pergunta e pulo da última pergunta.
+- `Partida.inicioRegistrado` impede múltiplos registros de início: a primeira transição efetiva para andamento gera `INICIO_PARTIDA`; retomar após pausa ou reiniciar a mesma partida não gera outro início.
+- A primeira finalização gera `FINALIZACAO_PARTIDA`. Atualizações de cronômetro, pausas, retomadas e alterações de pergunta não geram registros de auditoria.
+
+## Impressão do banco de perguntas
+
+- `/dashboard/gerenciamento-perguntas/imprimir` apresenta os assuntos disponíveis antes de gerar o documento.
+- A impressão exige selecionar um ou mais assuntos e contém somente as perguntas correspondentes, com alternativas, gabarito e explicação.
+
+## Migração desta atualização
+
+Nova migration: `20261203105000_videos_vitoria_e_inicio_unico`.
+
+Ela:
+1. Adiciona `Partida.inicioRegistrado` e marca como iniciadas as partidas que já estavam em andamento, pausadas ou finalizadas.
+2. Adiciona `Partida.videoVitoriaEquipe1` e `Partida.videoVitoriaEquipe2`.
+3. Copia os caminhos de `Equipe.videoVitoria` para cada partida existente que usa a equipe como equipe 1 ou equipe 2.
+4. Remove `Equipe.videoVitoria`, `Campeonato.videoConfronto` e `Campeonato.videoEmpate`.
+
+Após copiar os arquivos atualizados:
+```bash
+npm ci
+npx prisma generate
+npm run db:migrate
+npm run build
+npm run start:ws
+```
+Não executar seed para esta atualização. Preservar `.env` e `public/media` durante a implantação.

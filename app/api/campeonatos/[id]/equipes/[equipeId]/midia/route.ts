@@ -19,13 +19,13 @@ export async function POST(request: NextRequest, { params }: Ctx) {
     if (!file.size || file.size > MAX_BYTES) return errorResponse("O vídeo deve ter até 500 MB.", 400);
     const ext = path.extname(file.name).toLowerCase();
     if (![".mp4", ".webm", ".mov", ".m4v"].includes(ext)) return errorResponse("Formato inválido. Envie MP4, WebM ou MOV.", 400);
-    if (!["mascote", "vitoria"].includes(tipo)) return errorResponse("Tipo de vídeo inválido.", 400);
+    if (tipo !== "mascote") return errorResponse("Neste cadastro só é permitido enviar o vídeo do mascote. Vídeos de vitória são configurados na partida.", 400);
     const dir = path.join(process.cwd(), "public", "media", "campeonatos", String(campeonatoId), "equipes", String(idEquipe));
     await mkdir(dir, { recursive: true });
     const filename = `${tipo}-${randomUUID()}${ext}`;
     await writeFile(path.join(dir, filename), Buffer.from(await file.arrayBuffer()));
     const publicPath = `/media/campeonatos/${campeonatoId}/equipes/${idEquipe}/${filename}`;
-    const atualizado = await prisma.equipe.update({ where: { id: idEquipe }, data: tipo === "mascote" ? { videoMascote: publicPath } : { videoVitoria: publicPath } });
+    const atualizado = await prisma.equipe.update({ where: { id: idEquipe }, data: { videoMascote: publicPath } });
     return successResponse({ path: publicPath, equipe: atualizado }, "Vídeo enviado e salvo na máquina da aplicação.");
   } catch (error) { console.error("Erro no upload do vídeo da equipe:", error); return commonErrors.internalServerError(); }
 }

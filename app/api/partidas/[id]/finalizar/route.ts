@@ -1,37 +1,43 @@
 import { NextRequest } from "next/server";
-import { prisma } from "@/lib/prisma";
-import { successResponse, errorResponse, commonErrors } from "@/lib/api-response";
+import { auth } from "@/lib/auth";
+import { commonErrors, errorResponse, successResponse } from "@/lib/api-response";
+import { registrarAuditoria } from "@/lib/auditoria";
+import { finalizarPartidaEAvancar } from "@/lib/partidas/finalizar-partida";
 
-/**
- * PUT: Finaliza uma partida e salva o placar final
- */
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
+    const session = await auth();
+    if (!session?.user) return commonErrors.unauthorized();
+    const permissions = session.user.permissions ?? [];
+    if (!permissions.includes("jogo.gerenciar") && !permissions.includes("administrador")) {
+      return errorResponse("Você não possui permissão para finalizar a partida.", 403);
+    }
+
     const { id } = await params;
+    let body: { pontuacaoEquipeA?: number; pontuacaoEquipeB?: number } = {};
+    try { body = await request.json(); } catch { body = {}; }
 
-    let body;
-    try {
-      body = await request.json();
-    } catch {
-      body = {};
+    const a = Number(body.pontuacaoEquipeA);
+    const b = Number(body.pontuacaoEquipeB);
+    if (!Number.isFinite(a) || !Number.isFinite(b) || a < 0 || b < 0) {
+      return errorResponse("Pontuações finais válidas são obrigatórias.", 400);
     }
 
-    const { pontuacaoEquipeA, pontuacaoEquipeB } = body;
+    const resultado = await finalizarPartidaEAvancar(id, a, b);
+    if (!resultado) return errorResponse("Partida não encontrada.", 404);
 
-    if (pontuacaoEquipeA === undefined || pontuacaoEquipeB === undefined) {
-      return errorResponse("Pontuações finais são obrigatórias", 400);
+    if (resultado.foiFinalizadaAgora) {
+      await registrarAuditoria({
+        session,
+        acao: "FINALIZACAO_PARTIDA",
+        entidade: "Partida",
+        entidadeId: resultado.partida.id,
+        descricao: `Finalizou a partida "${resultado.partida.nome}".`,
+        detalhes: { pontuacaoEquipeA: a, pontuacaoEquipeB: b },
+      });
     }
 
-    const partidaFinalizada = await prisma.partida.update({
-      where: { id },
-      data: {
-        status: "finalizada",
-        pontuacaoEquipeA: parseInt(pontuacaoEquipeA),
-        pontuacaoEquipeB: parseInt(pontuacaoEquipeB),
-      },
-    });
-
-    return successResponse(partidaFinalizada, "Partida finalizada e salva com sucesso");
+    return successResponse(resultado.partida, "Partida finalizada e chaveamento atualizado.");
   } catch (error) {
     console.error("Erro ao finalizar partida:", error);
     return commonErrors.internalServerError();

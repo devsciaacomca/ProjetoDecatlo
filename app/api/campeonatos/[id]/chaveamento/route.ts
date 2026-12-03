@@ -14,13 +14,52 @@ function nomeFase(quantidadeEquipes: number) {
   return nomes[quantidadeEquipes] ?? `fase_${quantidadeEquipes}`;
 }
 
-export async function POST(_request: NextRequest, { params }: Ctx) {
+export async function POST(request: NextRequest, { params }: Ctx) {
   try {
     const session = await auth();
     if (!session?.user) return commonErrors.unauthorized();
     const { id } = await params;
     const campeonatoId = Number(id);
-    const equipes = await prisma.equipe.findMany({ where: { campeonatoId }, orderBy: { posicao: "asc" } });
+    const body = await request.json().catch(() => ({}));
+
+    if (body.tipo === "repescagem") {
+      const equipe1Id = Number(body.equipe1Id);
+      const equipe2Id = Number(body.equipe2Id);
+      const proximoConfrontoId = Number(body.proximoConfrontoId);
+      const slotProximo = body.slotProximo === "B" ? "B" : "A";
+      if (!equipe1Id || !equipe2Id || equipe1Id === equipe2Id || !proximoConfrontoId) {
+        return errorResponse("Selecione duas equipes diferentes e o confronto de destino.", 400);
+      }
+      const [equipe1, equipe2, destino] = await Promise.all([
+        prisma.equipe.findFirst({ where: { id: equipe1Id, campeonatoId } }),
+        prisma.equipe.findFirst({ where: { id: equipe2Id, campeonatoId } }),
+        prisma.confronto.findFirst({ where: { id: proximoConfrontoId, campeonatoId } }),
+      ]);
+      if (!equipe1 || !equipe2 || !destino) return errorResponse("Equipes e confronto de destino devem pertencer ao campeonato.", 400);
+      const slotOcupado = slotProximo === "A" ? destino.equipe1Id : destino.equipe2Id;
+      if (slotOcupado) return errorResponse(`O espaço ${slotProximo} do confronto de destino já está ocupado.`, 409);
+      const derrotas = await prisma.confronto.findMany({
+        where: { campeonatoId, status: "finalizado", vencedorId: { not: null } },
+        select: { equipe1Id: true, equipe2Id: true, vencedorId: true },
+      });
+      const perdedores = new Set(derrotas.flatMap((c) => [c.equipe1Id, c.equipe2Id].filter((id): id is number => id !== null && id !== c.vencedorId)));
+      if (!perdedores.has(equipe1Id) || !perdedores.has(equipe2Id)) {
+        return errorResponse("A repescagem aceita somente equipes que já perderam um confronto.", 400);
+      }
+      const ordem = (await prisma.confronto.aggregate({ where: { campeonatoId, fase: "repescagem" }, _max: { ordem: true } }))._max.ordem ?? 0;
+      const repescagem = await prisma.confronto.create({
+        data: { campeonatoId, fase: "repescagem", ordem: ordem + 1, equipe1Id, equipe2Id, proximoConfrontoId, slotProximo },
+        include: { equipe1: true, equipe2: true },
+      });
+      return successResponse(repescagem, "Confronto de repescagem criado.", 201);
+    }
+
+    const equipesOriginais = await prisma.equipe.findMany({ where: { campeonatoId }, orderBy: { posicao: "asc" } });
+    const equipes = [...equipesOriginais];
+    for (let i = equipes.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [equipes[i], equipes[j]] = [equipes[j], equipes[i]];
+    }
     if (equipes.length < 2) return errorResponse("Cadastre pelo menos duas equipes.", 400);
     if (equipes.length > 32) return errorResponse("O chaveamento automático suporta até 32 equipes.", 400);
     const existente = await prisma.confronto.count({ where: { campeonatoId } });
@@ -131,7 +170,54 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
       data.vencedorId = vencedorId;
       data.status = vencedorId ? "finalizado" : "empate";
     }
-    const atualizado = await prisma.confronto.update({ where: { id: confrontoId }, data, include: { equipe1: true, equipe2: true, vencedor: true } });
+    const atualizado = await prisma.$transaction(async (tx) => {
+      const novoVencedorSolicitado = body.vencedorId === undefined
+        ? confronto.vencedorId
+        : body.vencedorId ? Number(body.vencedorId) : null;
+      const precisaLimparAvanco = Boolean(
+        confronto.vencedorId &&
+        confronto.proximoConfrontoId &&
+        confronto.slotProximo &&
+        (
+          body.equipe1Id !== undefined ||
+          body.equipe2Id !== undefined ||
+          novoVencedorSolicitado !== confronto.vencedorId
+        )
+      );
+      if (precisaLimparAvanco && confronto.proximoConfrontoId && confronto.slotProximo) {
+        const proximo = await tx.confronto.findUnique({ where: { id: confronto.proximoConfrontoId } });
+        const equipeNoSlot = confronto.slotProximo === "A" ? proximo?.equipe1Id : proximo?.equipe2Id;
+        if (equipeNoSlot === confronto.vencedorId) {
+          await tx.confronto.update({
+            where: { id: confronto.proximoConfrontoId },
+            data: confronto.slotProximo === "A" ? { equipe1Id: null } : { equipe2Id: null },
+          });
+        }
+      }
+
+      const salvo = await tx.confronto.update({
+        where: { id: confrontoId },
+        data,
+        include: { equipe1: true, equipe2: true, vencedor: true },
+      });
+
+      if (body.vencedorId !== undefined) {
+        const vencedorId = body.vencedorId ? Number(body.vencedorId) : null;
+        if (vencedorId && confronto.proximoConfrontoId && confronto.slotProximo) {
+          const proximo = await tx.confronto.findUnique({ where: { id: confronto.proximoConfrontoId } });
+          if (!proximo) throw new Error("Próximo confronto não encontrado.");
+          const atualNoSlot = confronto.slotProximo === "A" ? proximo.equipe1Id : proximo.equipe2Id;
+          if (atualNoSlot && atualNoSlot !== vencedorId && atualNoSlot !== confronto.vencedorId) throw new Error("O slot do próximo confronto já está ocupado.");
+          await tx.confronto.update({
+            where: { id: proximo.id },
+            data: confronto.slotProximo === "A" ? { equipe1Id: vencedorId } : { equipe2Id: vencedorId },
+          });
+        } else if (vencedorId && !confronto.proximoConfrontoId && confronto.fase !== "repescagem") {
+          await tx.campeonato.update({ where: { id: campeonatoId }, data: { status: "finalizado" } });
+        }
+      }
+      return salvo;
+    });
     if (confronto.partida && (body.equipe1Id !== undefined || body.equipe2Id !== undefined)) {
       await prisma.partida.update({ where: { id: confronto.partida.id }, data: {
         equipe1: e1?.nome ?? "A definir",
@@ -139,13 +225,6 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
         equipe1Id,
         equipe2Id,
       } });
-    }
-    if (body.vencedorId) {
-      if (confronto.proximoConfrontoId) {
-        await prisma.confronto.update({ where: { id: confronto.proximoConfrontoId }, data: confronto.slotProximo === "A" ? { equipe1Id: Number(body.vencedorId) } : { equipe2Id: Number(body.vencedorId) } });
-      } else {
-        await prisma.campeonato.update({ where: { id: campeonatoId }, data: { status: "finalizado" } });
-      }
     }
     return successResponse(atualizado, "Confronto atualizado.");
   } catch (error) { console.error(error); return commonErrors.internalServerError(); }

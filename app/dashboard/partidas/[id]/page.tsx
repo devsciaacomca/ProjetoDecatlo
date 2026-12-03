@@ -4,8 +4,6 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
   ArrowLeft,
-  Gamepad2,
-  Monitor,
   Settings,
   Play,
   Clock3,
@@ -14,6 +12,7 @@ import {
   Trophy,
   AlertCircle,
   Printer,
+  Upload,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -34,6 +33,8 @@ type Partida = {
   tempoRestante: number;
   respostaVisivel: boolean;
   data: string;
+  videoVitoriaEquipe1: string | null;
+  videoVitoriaEquipe2: string | null;
   perguntasSelecionadas: Array<{
     ordem: number;
     perguntaId: number;
@@ -130,6 +131,20 @@ export default function PartidaPage() {
     };
   }, [id]);
 
+  async function enviarVideoVitoria(tipo: "vitoriaEquipe1" | "vitoriaEquipe2", arquivo?: File) {
+    if (!arquivo || !partida) return;
+    const form = new FormData();
+    form.append("tipo", tipo);
+    form.append("arquivo", arquivo);
+    const response = await fetch(`/api/partidas/${partida.id}/midia`, { method: "POST", body: form });
+    const result = await response.json();
+    if (!response.ok || !result.success) {
+      setErro(result.error || "Não foi possível enviar o vídeo.");
+      return;
+    }
+    setPartida((old) => old ? { ...old, ...result.data.partida } : old);
+  }
+
   if (carregando) {
     return null;
   }
@@ -195,29 +210,12 @@ export default function PartidaPage() {
 
             <div className="flex flex-wrap gap-2">
               <Link
-                href={`/dashboard/partidas/${partida.id}/controle`}
-                className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800"
-              >
-                <Gamepad2 size={17} />
-                Controle
-              </Link>
-
-              <Link
                 href={`/dashboard/partidas/${partida.id}/imprimir`}
                 target="_blank"
                 className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
               >
                 <Printer size={17} />
                 Imprimir perguntas
-              </Link>
-
-              <Link
-                href={`/telao/${partida.id}`}
-                target="_blank"
-                className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-              >
-                <Monitor size={17} />
-                Abrir telão
               </Link>
             </div>
           </div>
@@ -304,6 +302,26 @@ export default function PartidaPage() {
           </div>
         </section>
 
+        <section className="mt-6 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+          <h2 className="font-semibold">Vídeos de vitória desta partida</h2>
+          <p className="mt-1 text-sm text-slate-500">Os vídeos são específicos deste confronto e serão exibidos ao final da partida conforme a equipe vencedora.</p>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            {([
+              { tipo: "vitoriaEquipe1" as const, nome: partida.equipe1, video: partida.videoVitoriaEquipe1 },
+              { tipo: "vitoriaEquipe2" as const, nome: partida.equipe2, video: partida.videoVitoriaEquipe2 },
+            ]).map((item) => (
+              <div key={item.tipo} className="rounded-lg border p-3">
+                <p className="mb-2 text-sm font-bold">{item.nome}</p>
+                {item.video ? <video src={item.video} controls className="mb-3 max-h-48 w-full rounded bg-black" /> : <p className="mb-3 rounded-lg bg-slate-50 p-4 text-xs text-slate-500">Nenhum vídeo de vitória configurado.</p>}
+                <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold hover:bg-slate-50">
+                  <Upload size={14} /> Enviar / substituir vídeo
+                  <input type="file" accept="video/mp4,video/webm,video/quicktime,.m4v" className="hidden" onChange={(e) => void enviarVideoVitoria(item.tipo, e.target.files?.[0])} />
+                </label>
+              </div>
+            ))}
+          </div>
+        </section>
+
         <section className="mt-6 rounded-xl border border-slate-200 bg-white shadow-sm">
           <div className="border-b border-slate-200 px-6 py-5">
             <h2 className="font-semibold">Perguntas da partida</h2>
@@ -362,26 +380,14 @@ export default function PartidaPage() {
           </div>
         </section>
 
-        {partida.status === "pronta" && (
-          <section className="mt-6 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-            <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <h2 className="font-semibold">Partida pronta</h2>
-                <p className="mt-1 text-sm text-slate-500">
-                  A partida possui {partida.perguntas} perguntas selecionadas
-                  e está pronta para execução.
-                </p>
-              </div>
-
-              <Link
-                href={`/dashboard/partidas/${partida.id}/controle`}
-                className="inline-flex items-center justify-center gap-2 rounded-lg bg-slate-900 px-5 py-3 text-sm font-semibold text-white hover:bg-slate-800"
-              >
-                <Play size={18} />
-                Iniciar partida
-              </Link>
-            </div>
-          </section>
+        {partida.status !== "finalizada" && (
+          <Link
+            href={`/dashboard/partidas/${partida.id}/controle`}
+            className="fixed bottom-6 right-6 z-40 inline-flex items-center gap-3 rounded-full bg-slate-950 px-6 py-4 text-sm font-bold text-white shadow-2xl ring-4 ring-white transition hover:-translate-y-1 hover:bg-slate-800"
+          >
+            <Play size={19} />
+            {partida.status === "pronta" ? "Iniciar partida" : "Abrir controle da partida"}
+          </Link>
         )}
       </div>
     </main>

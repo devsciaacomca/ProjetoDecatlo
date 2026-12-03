@@ -25,22 +25,23 @@ export default function Question({
   const chaveAtual = resultado ? (resultadoChave ?? resultado) : null;
   const [prevChave, setPrevChave] = useState(chaveAtual);
   const [gifVisivel, setGifVisivel] = useState(Boolean(chaveAtual));
+  const [gifCarregado, setGifCarregado] = useState(false);
 
   if (chaveAtual !== prevChave) {
     setPrevChave(chaveAtual);
     setGifVisivel(Boolean(chaveAtual));
+    setGifCarregado(false);
   }
 
   useEffect(() => {
     if (!gifVisivel || !resultado) return;
 
-    const duracao = resultado === "correta" ? 3000 : 1800;
-    const timer = window.setTimeout(() => {
-      setGifVisivel(false);
-    }, duracao);
-
+    // Reserva tempo para o arquivo carregar e, depois, deixa a animação
+    // permanecer visível por tempo suficiente para ser percebida.
+    const duracao = gifCarregado ? 3000 : 5000;
+    const timer = window.setTimeout(() => setGifVisivel(false), duracao);
     return () => window.clearTimeout(timer);
-  }, [gifVisivel, resultado, chaveAtual]);
+  }, [gifVisivel, gifCarregado, resultado, chaveAtual]);
 
   useLayoutEffect(() => {
     const container = containerRef.current;
@@ -102,7 +103,8 @@ export default function Question({
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             key={chaveAtual}
-            src={resultado === "correta" ? "/gif/acertar.gif" : "/gif/errar.gif"}
+            src={`${resultado === "correta" ? "/gif/acertar.gif" : "/gif/errar.gif"}?exec=${encodeURIComponent(chaveAtual ?? "resultado")}`}
+            onLoad={() => setGifCarregado(true)}
             alt={
               resultado === "correta"
                 ? "Resposta correta"
@@ -166,13 +168,16 @@ export default function Question({
                 const correta =
                   respostaVisivel &&
                   alternativa.texto === pergunta.respostaCorreta;
+                const respostaAcertada = resultado === "correta";
 
                 return (
                   <div
                     key={alternativa.id}
                     className={`flex items-center rounded-2xl border-2 transition-colors duration-300 ${
                       correta
-                        ? "border-green-500 bg-green-50"
+                        ? respostaAcertada
+                          ? "border-green-500 bg-green-50"
+                          : "border-amber-300 bg-amber-50"
                         : "border-slate-200 bg-slate-50"
                     }`}
                     style={{
@@ -184,7 +189,9 @@ export default function Question({
                     <div
                       className={`flex shrink-0 items-center justify-center rounded-full font-black ${
                         correta
-                          ? "bg-green-500 text-white"
+                          ? respostaAcertada
+                            ? "bg-green-500 text-white"
+                            : "bg-amber-500 text-white"
                           : "bg-slate-950 text-white"
                       }`}
                       style={{
@@ -211,9 +218,9 @@ export default function Question({
           {/* ÁREA RESERVADA PARA RESPOSTA */}
           <div className="flex items-center justify-center">
             <div
-              className={`w-full max-w-5xl rounded-2xl text-center transition-opacity duration-300 ${
+              className={`w-full max-w-5xl rounded-2xl border border-slate-300 text-center transition-opacity duration-300 ${
                 respostaVisivel
-                  ? "bg-green-100 opacity-100"
+                  ? "bg-slate-100 opacity-100"
                   : "pointer-events-none opacity-0"
               }`}
               style={{
@@ -222,14 +229,14 @@ export default function Question({
               }}
             >
               <p
-                className="font-black uppercase tracking-widest text-green-700"
+                className="font-black uppercase tracking-widest text-slate-600"
                 style={{ fontSize: "calc(11px * var(--q-scale, 1))" }}
               >
-                Resposta correta
+                Gabarito
               </p>
 
               <p
-                className="mt-1 break-words font-black text-green-900"
+                className="mt-1 break-words font-black text-slate-950"
                 style={{ fontSize: "calc(17px * var(--q-scale, 1))" }}
               >
                 {pergunta.respostaCorreta}
@@ -238,7 +245,7 @@ export default function Question({
               {/* Espaço permanente para explicação */}
               <div className="mt-1">
                 <p
-                  className="mx-auto max-w-4xl break-words leading-snug text-green-900"
+                  className="mx-auto max-w-4xl break-words leading-snug text-slate-700"
                   style={{ fontSize: "calc(13px * var(--q-scale, 1))" }}
                 >
                   {pergunta.explicacao || "\u00A0"}

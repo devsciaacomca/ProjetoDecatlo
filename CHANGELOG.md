@@ -43,3 +43,22 @@ Hoje eu peguei pesado na construção e integração da gestão de usuários do 
 - **População Inicial (Seed):** Modifiquei o arquivo `prisma/seed.ts` para já gerar todos os quatro perfis padrões no banco (*Administrador*, *Apresentador*, *Cadastrador*, *Usuário*), evitando que a API recuse a criação de contas com perfis inexistentes.
 
 Tudo testado e conectado! 🚀
+
+
+## 03 de dezembro de 2026 — Fluxo de campeonatos, partidas e telão
+
+- Removidos vídeos gerais de confronto/empate do campeonato e vídeo de vitória do cadastro da equipe. O vídeo de vitória agora é configurado individualmente para cada lado da partida.
+- Adicionada rota de upload de vídeos de vitória por partida.
+- Chaveamento inicial agora distribui equipes aleatoriamente; vencedores avançam automaticamente ao próximo confronto.
+- Adicionada criação de confrontos de repescagem, com destino configurável para o vencedor.
+- Página de campeonato reorganizada em seções recolhidas e carregadas sob demanda.
+- Criação de partida reorganizada em três etapas sequenciais.
+- Seleção de perguntas passa a funcionar como conjunto de candidatas tanto no modo manual quanto no embaralhado, com pesquisa, filtro por assunto, paginação, seleção geral e remoção de itens.
+- Modo manual exige exatamente a quantidade configurada e preserva a ordem escolhida; modo embaralhado sorteia a quantidade necessária dentro da lista selecionada.
+- Gabarito passa a aparecer imediatamente após acerto ou após erro na réplica; a transição entre equipes após a primeira falha aguarda a animação.
+- Corrigida a chave de exibição do GIF para contemplar a equipe que respondeu e a tentativa, com cache-busting e tempo baseado no carregamento.
+- Tela final do telão ajustada para caber no viewport sem rolagem.
+- Impressão do banco de perguntas agora permite filtrar por assunto.
+- Página de detalhes da partida passa a ter um único botão flutuante para iniciar/abrir o controle, sem botão separado para abrir o telão.
+- Auditoria registra somente o primeiro início e a primeira finalização de cada partida.
+- Migration `20261203105000_videos_vitoria_e_inicio_unico` preserva caminhos de vídeos de vitória antigos ao transferi-los para partidas existentes e adiciona a flag de início único.
